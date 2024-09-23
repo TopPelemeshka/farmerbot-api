@@ -1,0 +1,32 @@
+{
+  "name": "farm-bot-api",
+  "version": "1.0.0",
+  "description": "API для фермер-бота с использованием Express.js, RabbitMQ и PostgreSQL",
+  "main": "src/app.js",
+  "scripts": {
+    "start": "node src/app.js",
+    "dev": "nodemon src/app.js",
+    "worker": "node src/worker.js",
+    "create-api-keys": "node src/scripts/createApiKeys.js",
+    "dev:all": "concurrently \"npm run dev\" \"npm run worker\""
+  },
+  "keywords": [],
+  "author": "Politahin_PMI-13",
+  "license": "ISC",
+  "dependencies": {
+    "amqplib": "^0.10.3",
+    "dotenv": "^16.0.3",
+    "express": "^4.18.2",
+    "express-validator": "^7.2.0",
+    "morgan": "^1.10.0",
+    "pg": "^8.8.0",
+    "sequelize": "^6.25.3",
+    "swagger-ui-express": "^5.0.1",
+    "uuid": "^9.0.0",
+    "yamljs": "^0.3.0"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2",
+    "nodemon": "^2.0.22"
+  }
+}

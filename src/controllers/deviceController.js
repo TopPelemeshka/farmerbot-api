@@ -1,0 +1,73 @@
+// src/controllers/deviceController.js
+
+const Device = require('../models/device');
+const Command = require('../models/command');
+const { sendCommand } = require('../producers/sendCommand');
+const { v4: uuidv4 } = require('uuid');
+
+// Пример контроллера для получения всех устройств
+const getAllDevices = async (req, res) => {
+  try {
+    const devices = await Device.findAll({
+      include: [{ model: Command, as: 'commands' }],
+    });
+    res.json(devices);
+  } catch (error) {
+    console.error('Ошибка при получении устройств:', error);
+    res.status(500).json({ message: 'Внутренняя ошибка сервера' });
+  }
+};
+
+// Пример контроллера для создания нового устройства
+const createDevice = async (req, res) => {
+  try {
+    const { type, name, location } = req.body;
+    const newDevice = await Device.create({ type, name, location });
+    res.status(201).json(newDevice);
+  } catch (error) {
+    console.error('Ошибка при создании устройства:', error);
+    res.status(500).json({ message: 'Внутренняя ошибка сервера' });
+  }
+};
+
+// Пример контроллера для отправки команды устройству
+const sendDeviceCommand = async (req, res) => {
+  try {
+    const { device_id, command_type, parameters } = req.body;
+
+    // Проверка существования устройства
+    const device = await Device.findByPk(device_id);
+    if (!device) {
+      return res.status(404).json({ message: 'Устройство не найдено.' });
+    }
+
+    // Создание записи команды в базе данных
+    const command = await Command.create({
+      command_id: uuidv4(),
+      device_id,
+      command_type,
+      parameters,
+      status: 'queued',
+    });
+
+    // Отправка команды в очередь RabbitMQ
+    await sendCommand({
+      command_id: command.command_id,
+      device_id,
+      command_type,
+      parameters,
+      timestamp: new Date().toISOString(),
+    });
+
+    res.status(200).json({ message: 'Команда отправлена.', command });
+  } catch (error) {
+    console.error('Ошибка при отправке команды:', error);
+    res.status(500).json({ message: 'Внутренняя ошибка сервера' });
+  }
+};
+
+module.exports = {
+  getAllDevices,
+  createDevice,
+  sendDeviceCommand,
+};

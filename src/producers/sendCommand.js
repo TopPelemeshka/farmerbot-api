@@ -1,0 +1,40 @@
+// src/producers/sendCommand.js
+
+const { getChannel } = require('../config/rabbitmq');
+const { v4: uuidv4 } = require('uuid');
+
+const QUEUE_NAME = 'commands_queue';
+
+/**
+ * Отправка команды в очередь RabbitMQ
+ * @param {Object} commandData - Объект данных команды
+ * @returns {Object} Отправленная команда с добавленным UUID
+ */
+const sendCommand = async (commandData) => {
+  try {
+    // Генерация уникального идентификатора команды, если он не задан
+    const command = {
+      command_id: commandData.command_id || uuidv4(),
+      ...commandData,
+      timestamp: commandData.timestamp || new Date().toISOString(),
+    };
+
+    const channel = getChannel();
+    await channel.assertQueue(QUEUE_NAME, { durable: true });
+
+    // Отправка команды в очередь
+    channel.sendToQueue(
+      QUEUE_NAME,
+      Buffer.from(JSON.stringify(command)),
+      { persistent: true } // Сообщение сохраняется на диск
+    );
+
+    console.log('Команда отправлена в очередь:', command);
+    return command;
+  } catch (error) {
+    console.error('Ошибка при отправке команды в очередь:', error);
+    throw error; // Пробрасываем ошибку дальше
+  }
+};
+
+module.exports = { sendCommand };

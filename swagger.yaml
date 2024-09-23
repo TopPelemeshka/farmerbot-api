@@ -1,0 +1,130 @@
+openapi: 3.0.0
+info:
+  title: Farm Bot API
+  version: 1.0.0
+  description: API для управления фермер-ботом
+servers:
+  - url: http://localhost:3000
+paths:
+  /api/devices:
+    get:
+      summary: Получить все устройства
+      security:
+        - ApiKeyAuth: []
+      responses:
+        '200':
+          description: Список устройств
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Device'
+    post:
+      summary: Создать новое устройство
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewDevice'
+      responses:
+        '201':
+          description: Устройство создано
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Device'
+  /api/devices/{id}/commands:
+    post:
+      summary: Отправить команду устройству
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - in: path
+          name: id
+          schema:
+            type: string
+          required: true
+          description: ID устройства
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Command'
+      responses:
+        '200':
+          description: Команда отправлена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandResponse'
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: x-api-key
+  schemas:
+    Device:
+      type: object
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+        name:
+          type: string
+        status:
+          type: string
+        location:
+          type: string
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+    NewDevice:
+      type: object
+      required:
+        - type
+        - name
+        - location
+      properties:
+        type:
+          type: string
+          enum: [sensor, camera, lamp, irrigation, manipulator]
+        name:
+          type: string
+        location:
+          type: string
+    Command:
+      type: object
+      required:
+        - command_type
+        - parameters
+      properties:
+        command_type:
+          type: string
+        parameters:
+          type: object
+    CommandResponse:
+      type: object
+      properties:
+        message:
+          type: string
+        command:
+          type: object
+          properties:
+            command_id:
+              type: string
+            device_id:
+              type: string
+            command_type:
+              type: string
+            parameters:
+              type: object
+            timestamp:
+              type: string
