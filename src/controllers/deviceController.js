@@ -4,6 +4,7 @@ const Device = require('../models/device');
 const Command = require('../models/command');
 const { sendCommand } = require('../producers/sendCommand');
 const { v4: uuidv4 } = require('uuid');
+const commandsConfig = require('../config/commands'); // Импортируем конфигурацию команд
 
 // Пример контроллера для получения всех устройств
 const getAllDevices = async (req, res) => {
@@ -21,8 +22,8 @@ const getAllDevices = async (req, res) => {
 // Пример контроллера для создания нового устройства
 const createDevice = async (req, res) => {
   try {
-    const { type, name, location } = req.body;
-    const newDevice = await Device.create({ type, name, location });
+    const { type, name, location, module } = req.body;
+    const newDevice = await Device.create({ type, name, location, module });
     res.status(201).json(newDevice);
   } catch (error) {
     console.error('Ошибка при создании устройства:', error);
@@ -33,18 +34,25 @@ const createDevice = async (req, res) => {
 // Пример контроллера для отправки команды устройству
 const sendDeviceCommand = async (req, res) => {
   try {
-    const { device_id, command_type, parameters } = req.body;
+    const { id } = req.params; // ID устройства
+    const { command_type, parameters } = req.body;
 
     // Проверка существования устройства
-    const device = await Device.findByPk(device_id);
+    const device = await Device.findByPk(id);
     if (!device) {
       return res.status(404).json({ message: 'Устройство не найдено.' });
+    }
+
+    // Проверка допустимости команды для типа устройства
+    const allowedCommands = commandsConfig[device.type].commands;
+    if (!allowedCommands.includes(command_type)) {
+      return res.status(400).json({ message: `Команда "${command_type}" недопустима для устройства типа "${device.type}".` });
     }
 
     // Создание записи команды в базе данных
     const command = await Command.create({
       command_id: uuidv4(),
-      device_id,
+      device_id: device.id,
       command_type,
       parameters,
       status: 'queued',
@@ -53,7 +61,7 @@ const sendDeviceCommand = async (req, res) => {
     // Отправка команды в очередь RabbitMQ
     await sendCommand({
       command_id: command.command_id,
-      device_id,
+      device_id: device.id,
       command_type,
       parameters,
       timestamp: new Date().toISOString(),

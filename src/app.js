@@ -8,6 +8,7 @@ const path = require('path');
 const { connectDB, sequelize } = require('./config/db');
 const models = require('./models'); // Импорт моделей и определение ассоциаций
 const { connectRabbitMQ } = require('./config/rabbitmq');
+const { startCommandConsumer } = require('./consumers/commandConsumer');
 const deviceRoutes = require('./routes/devices');
 const { authenticate, authenticateFromEnv } = require('./middlewares/authenticate');
 require('dotenv').config();
@@ -53,6 +54,7 @@ const startServer = async () => {
   try {
   await connectDB();
   await connectRabbitMQ();
+  await startCommandConsumer(); // Запуск потребителя команд
   await sequelize.sync({ alter: true }); // Синхронизация моделей с базой данных
 
   const PORT = process.env.PORT || 3000;

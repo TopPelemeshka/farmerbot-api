@@ -1,3 +1,5 @@
+// src/models/command.js
+
 const { DataTypes } = require('sequelize');
 const { sequelize } = require('../config/db'); // Импорт инициализированного Sequelize
 
@@ -17,7 +19,7 @@ const Command = sequelize.define('Command', {
     type: DataTypes.UUID,
     allowNull: false,
     references: {
-      model: 'devices', // Имя таблицы
+      model: 'devices', // Имя таблицы устройств
       key: 'id',
     },
     onUpdate: 'CASCADE',
@@ -45,10 +47,9 @@ const Command = sequelize.define('Command', {
     type: DataTypes.DATE,
     allowNull: true,
   },
-  }, {
-    tableName: 'commands',
-    timestamps: false, // Отключаем автоматическое добавление createdAt и updatedAt
-  });
+}, {
+  tableName: 'commands',
+  timestamps: false, // Отключаем автоматическое добавление createdAt и updatedAt
+});
 
-  module.exports = Command;
-  
+module.exports = Command;

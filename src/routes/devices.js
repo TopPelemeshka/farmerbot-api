@@ -4,8 +4,17 @@ const express = require('express');
 const router = express.Router();
 const deviceController = require('../controllers/deviceController');
 const { body, validationResult } = require('express-validator');
-const { sequelize } = require('../config/db');
+const commandsConfig = require('../config/commands'); // Импортируем конфигурацию команд
 
+// Допустимые модули для каждого типа устройства
+const allowedModules = {
+  sensor: ['moduleA', 'moduleB', 'moduleC'], // Пример модулей сенсоров
+  camera: ['moduleA', 'moduleB'],
+  lamp: ['moduleA', 'moduleB'],
+  irrigation: ['moduleA', 'moduleB'],
+  ventilation: ['moduleA', 'moduleB'],
+  manipulator: [], // Пока не трогаем
+};
 
 // Маршрут для получения всех устройств
 router.get('/', deviceController.getAllDevices);
@@ -13,9 +22,19 @@ router.get('/', deviceController.getAllDevices);
 // Маршрут для создания нового устройства с валидацией
 router.post('/',
   [
-    body('type').isIn(['sensor', 'camera', 'lamp', 'irrigation', 'manipulator']),
+    body('type').isIn(['sensor', 'camera', 'lamp', 'irrigation', 'manipulator', 'ventilation']),
     body('name').isString().notEmpty(),
     body('location').isString().notEmpty(),
+    body('module').custom((value, { req }) => {
+      const deviceType = req.body.type;
+      if (!value) {
+        throw new Error('Поле module обязательно для всех типов устройств.');
+      }
+      if (allowedModules[deviceType] && !allowedModules[deviceType].includes(value)) {
+        throw new Error(`Недопустимый модуль для типа устройства "${deviceType}". Допустимые модули: ${allowedModules[deviceType].join(', ')}`);
+      }
+      return true;
+    }),
   ],
   async (req, res, next) => {
     const errors = validationResult(req);

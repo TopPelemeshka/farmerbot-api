@@ -1,3 +1,5 @@
+// src/models/index.js
+
 const Device = require('./device');
 const Command = require('./command');
 
