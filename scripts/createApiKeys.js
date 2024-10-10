@@ -1,7 +1,7 @@
 // src/scripts/createApiKeys.js
 
-const { sequelize } = require('../config/db');
-const ApiKey = require('../models/apiKey');
+const { sequelize } = require('../src/config/db');
+const ApiKey = require('../src/models/apiKey');
 require('dotenv').config();
 
 const createApiKeys = async () => {

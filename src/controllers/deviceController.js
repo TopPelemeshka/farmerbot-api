@@ -74,8 +74,44 @@ const sendDeviceCommand = async (req, res) => {
   }
 };
 
+// Активация устройства
+const activateDevice = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const device = await Device.findByPk(id);
+    if (!device) {
+      return res.status(404).json({ message: 'Устройство не найдено.' });
+    }
+    device.is_active = true;
+    await device.save();
+    res.status(200).json({ message: 'Устройство активировано.', device });
+  } catch (error) {
+    console.error('Ошибка при активации устройства:', error);
+    res.status(500).json({ message: 'Внутренняя ошибка сервера' });
+  }
+};
+
+// Деактивация устройства
+const deactivateDevice = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const device = await Device.findByPk(id);
+    if (!device) {
+      return res.status(404).json({ message: 'Устройство не найдено.' });
+    }
+    device.is_active = false;
+    await device.save();
+    res.status(200).json({ message: 'Устройство деактивировано.', device });
+  } catch (error) {
+    console.error('Ошибка при деактивации устройства:', error);
+    res.status(500).json({ message: 'Внутренняя ошибка сервера' });
+  }
+};
+
 module.exports = {
   getAllDevices,
   createDevice,
   sendDeviceCommand,
+  activateDevice,
+  deactivateDevice,
 };

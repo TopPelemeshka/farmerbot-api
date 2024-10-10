@@ -1,0 +1,91 @@
+Обновляем пакеты
+sudo apt update
+sudo apt upgrade -y
+
+Устанавливаем Node.js
+sudo apt install -y nodejs npm
+sudo npm install -g n
+sudo n stable
+
+Проверка
+node -v
+npm -v
+
+Клонируем репозиторий
+git clone https://intst.ru/farmerbot/farmerbot-api
+
+Устанавливаем библиотеки
+cd farmerbot-api
+npm install
+
+Устанавливаем БД
+sudo apt install postgresql postgresql-contrib
+
+Проверка БД
+sudo systemctl status postgresql
+
+Если служба не работает, то запуск
+sudo systemctl start postgresql
+
+Автозапуск при перезагрузке
+sudo systemctl enable postgresql
+
+Создаем базу  данных
+sudo -i -u postgres
+psql
+CREATE DATABASE farm_bot;
+ALTER USER postgres WITH PASSWORD '12344321';
+\q
+exit
+
+Устанавливаем RabbitMQ
+sudo apt install -y curl gnupg apt-transport-https
+curl -fsSL https://packages.erlang-solutions.com/ubuntu/erlang_solutions.asc | sudo apt-key add -
+echo "deb https://packages.erlang-solutions.com/debian $(lsb_release -cs) contrib" | sudo tee /etc/apt/sources.list.d/erlang.list
+sudo apt install -y erlang-nox rabbitmq-server
+
+Проверка RabbitMQ
+sudo systemctl status rabbitmq-server
+
+Если служба не работает, то запуск
+sudo systemctl start rabbitmq-server
+
+Автозапуск при перезагрузке
+sudo systemctl enable rabbitmq-server
+
+Создаем API ключи в БД
+node scripts/createApiKeys.js
+
+Запуск сервера
+npm start
+
+Запуск сервера после перезагрузки системы
+sudo npm install -g pm2
+pm2 --version
+pm2 start npm --name "farmerbot" -- start
+
+Автоматический запуск после перезагрузки
+pm2 startup
+Нужно выполнить предложенную команду
+pm2 save
+
+Проверка статуса
+pm2 status
+
+Остановка приложения:
+pm2 stop farmerbot
+
+Перезапуск приложения:
+pm2 restart farmerbot
+
+Удаление приложения из PM2:
+pm2 delete farmerbot
+
+Просмотр логов приложения:
+pm2 logs farmerbot
+
+Перезагрузка всей системы
+sudo reboot
+
+Запуск тестирования
+npm test

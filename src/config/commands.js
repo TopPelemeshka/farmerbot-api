@@ -8,13 +8,13 @@ const commandsConfig = {
     commands: ['getPhoto'],
   },
   lamp: {
-    commands: ['turnOn', 'setPower', 'turnOff'],
+    commands: ['turnOn', 'turnOff'],
   },
   irrigation: {
-    commands: ['turnOn', 'setPower', 'turnOff'],
+    commands: ['turnOn', 'turnOff', 'waterVolume'],
   },
   ventilation: {
-    commands: ['turnOn', 'setPower', 'turnOff'],
+    commands: ['turnOn', 'turnOff'],
   },
   manipulator: {
     commands: [], // Пока не трогаем

@@ -4,6 +4,8 @@ const { getChannel } = require('../config/rabbitmq');
 const Device = require('../models/device');
 const Command = require('../models/command');
 const commandsConfig = require('../config/commands'); // Импортируем конфигурацию команд
+const SensorData = require('../models/sensorData'); // Не забудьте импортировать модель
+const OperationHistory = require('../models/operationHistory');
 
 const QUEUE_NAME = 'commands_queue';
 
@@ -25,6 +27,18 @@ const startCommandConsumer = async () => {
           const device = await Device.findByPk(command.device_id);
           if (!device) {
             throw new Error(`Устройство с ID ${command.device_id} не найдено.`);
+          }
+
+          // Проверка активности устройства
+          if (!device.is_active) {
+            console.log(`Устройство ${device.id} неактивно. Команда пропущена.`);
+            // Обновление статуса команды как неудачной или просто пропуск
+            await Command.update(
+              { status: 'failed' },
+              { where: { command_id: command.command_id } }
+            );
+            channel.ack(msg);
+            return;
           }
 
           // Получение типа устройства и модуля
@@ -88,8 +102,6 @@ const startCommandConsumer = async () => {
 // Обработчики команд для разных типов устройств
 
 const handleSensorCommand = async (device, command) => {
-  // Пример: получение данных с сенсора
-  // Используй соответствующий модуль для устройства
   const moduleName = device.module;
   const sensorModule = require(`../modules/sensors/${moduleName}`);
 
@@ -97,9 +109,71 @@ const handleSensorCommand = async (device, command) => {
     throw new Error(`Модуль сенсора "${moduleName}" не поддерживается или отсутствует функция getData.`);
   }
 
-  const data = await sensorModule.getData(device);
-  console.log(`Данные с сенсора (ID: ${device.id}):`, data);
-  // Здесь можно сохранить данные в базу или выполнить другие действия
+  try {
+    const data = await sensorModule.getData(device);
+    console.log(`Данные с сенсора (ID: ${device.id}):`, data);
+
+    // Подготовка данных для сохранения
+    const sensorData = {
+      device_id: device.id,
+      timestamp: new Date(),
+    };
+
+    // Сопоставление возвращенных данных с полями модели
+    if (data.temperature !== undefined) {
+      sensorData.temperature = data.temperature;
+    }
+    if (data.humidity !== undefined) {
+      sensorData.humidity = data.humidity;
+    }
+    if (data.co2 !== undefined) {
+      sensorData.co2 = data.co2;
+    }
+    if (data.light_intensity !== undefined) {
+      sensorData.light_intensity = data.light_intensity;
+    }
+    if (data.soil_moisture !== undefined) {
+      sensorData.soil_moisture = data.soil_moisture;
+    }
+    if (data.soil_ph !== undefined) {
+      sensorData.soil_ph = data.soil_ph;
+    }
+    if (data.pressure !== undefined) {
+      sensorData.pressure = data.pressure;
+    }
+    if (data.oxygen !== undefined) {
+      sensorData.oxygen = data.oxygen;
+    }
+    if (data.uv_index !== undefined) {
+      sensorData.uv_index = data.uv_index;
+    }
+    // Добавьте другие параметры, если сенсор их измеряет
+
+    // Сохранение данных в базе
+    await SensorData.create(sensorData);
+
+    // Сохранение успешной операции в истории (если требуется)
+    await OperationHistory.create({
+      device_id: device.id,
+      operation_type: 'sensor',
+      parameters: command.parameters,
+      success: true,
+    });
+
+    console.log(`Данные с сенсора ${device.id} успешно сохранены.`);
+  } catch (error) {
+    console.error('Ошибка при обработке данных сенсора:', error);
+
+    // Сохранение неуспешной операции в истории
+    await OperationHistory.create({
+      device_id: device.id,
+      operation_type: 'sensor',
+      parameters: command.parameters,
+      success: false,
+    });
+
+    throw error;
+  }
 };
 
 const handleCameraCommand = async (device, command) => {
@@ -126,13 +200,8 @@ const handleLampCommand = async (device, command) => {
 
   switch (command.command_type) {
     case 'turnOn':
-      await lampModule.turnOn(device);
-      break;
-    case 'setPower':
-      if (!command.parameters || typeof command.parameters.power !== 'number') {
-        throw new Error('Параметр "power" обязателен и должен быть числом для команды "setPower".');
-      }
-      await lampModule.setPower(device, command.parameters.power);
+      const power = command.parameters && command.parameters.power ? command.parameters.power : 100;
+      await lampModule.turnOn(device, power);
       break;
     case 'turnOff':
       await lampModule.turnOff(device);
@@ -140,6 +209,14 @@ const handleLampCommand = async (device, command) => {
     default:
       throw new Error(`Неизвестная команда для лампы: ${command.command_type}`);
   }
+
+  // Сохранение успешной операции в истории (если требуется)
+  await OperationHistory.create({
+    device_id: device.id,
+    operation_type: 'lighting',
+    parameters: command.parameters,
+    success: true,
+  });
 };
 
 const handleIrrigationCommand = async (device, command) => {
@@ -150,21 +227,37 @@ const handleIrrigationCommand = async (device, command) => {
     throw new Error(`Модуль ирригации "${moduleName}" не поддерживается.`);
   }
 
-  switch (command.command_type) {
-    case 'turnOn':
-      await irrigationModule.turnOn(device);
-      break;
-    case 'setPower':
-      if (!command.parameters || typeof command.parameters.power !== 'number') {
-        throw new Error('Параметр "power" обязателен и должен быть числом для команды "setPower".');
-      }
-      await irrigationModule.setPower(device, command.parameters.power);
-      break;
-    case 'turnOff':
-      await irrigationModule.turnOff(device);
-      break;
-    default:
-      throw new Error(`Неизвестная команда для ирригации: ${command.command_type}`);
+  try {
+    switch (command.command_type) {
+      case 'turnOn':
+        await irrigationModule.turnOn(device);
+        break;
+      case 'turnOff':
+        await irrigationModule.turnOff(device);
+        break;
+      case 'waterVolume':
+        await irrigationModule.waterVolume(device, command.parameters.volume);
+        break;
+      default:
+        throw new Error(`Неизвестная команда для полива: ${command.command_type}`);
+    }
+
+    // Сохранение успешной операции
+    await OperationHistory.create({
+      device_id: device.id,
+      operation_type: 'irrigation',
+      parameters: command.parameters,
+      success: true,
+    });
+  } catch (error) {
+    // Сохранение неуспешной операции
+    await OperationHistory.create({
+      device_id: device.id,
+      operation_type: 'irrigation',
+      parameters: command.parameters,
+      success: false,
+    });
+    throw error; // Пробрасываем ошибку дальше
   }
 };
 
@@ -178,13 +271,8 @@ const handleVentilationCommand = async (device, command) => {
 
   switch (command.command_type) {
     case 'turnOn':
-      await ventilationModule.turnOn(device);
-      break;
-    case 'setPower':
-      if (!command.parameters || typeof command.parameters.power !== 'number') {
-        throw new Error('Параметр "power" обязателен и должен быть числом для команды "setPower".');
-      }
-      await ventilationModule.setPower(device, command.parameters.power);
+      const power = command.parameters && command.parameters.power ? command.parameters.power : 100;
+      await ventilationModule.turnOn(device, power);
       break;
     case 'turnOff':
       await ventilationModule.turnOff(device);
@@ -192,6 +280,14 @@ const handleVentilationCommand = async (device, command) => {
     default:
       throw new Error(`Неизвестная команда для вентиляции: ${command.command_type}`);
   }
+
+  // Сохранение успешной операции в истории (если требуется)
+  await OperationHistory.create({
+    device_id: device.id,
+    operation_type: 'ventilation',
+    parameters: command.parameters,
+    success: true,
+  });
 };
 
 module.exports = { startCommandConsumer };

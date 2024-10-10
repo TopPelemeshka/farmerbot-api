@@ -25,19 +25,51 @@ const Device = sequelize.define('Device', {
     type: DataTypes.STRING,
     allowNull: false,
   },
-  module: { // Поле для указания модуля устройства
+  module: {
     type: DataTypes.STRING,
-    allowNull: false, // Сделаем обязательным для всех типов
+    allowNull: false,
     validate: {
       notEmpty: {
         msg: 'Поле module обязательно для заполнения.',
       },
-      // Можно добавить кастомную валидацию, если необходимо
+    },
+  },
+  is_active: {
+    type: DataTypes.BOOLEAN,
+    defaultValue: true,
+  },
+  port: {
+    type: DataTypes.INTEGER,
+    allowNull: false,
+    validate: {
+      min: 1,
+      max: 65535,
+    },
+  },
+  performance: {
+    type: DataTypes.FLOAT,
+    allowNull: true,
+    validate: {
+      isFloat: {
+        msg: 'Поле performance должно быть числом.',
+      },
+      min: {
+        args: [0],
+        msg: 'Поле performance должно быть положительным числом.',
+      },
     },
   },
 }, {
   tableName: 'devices',
   timestamps: true,
+  hooks: {
+    beforeValidate: (device, options) => {
+      const typesRequiringPerformance = ['irrigation', 'lamp', 'ventilation'];
+      if (typesRequiringPerformance.includes(device.type) && !device.performance) {
+        throw new Error(`Поле "performance" обязательно для устройства типа "${device.type}".`);
+      }
+    },
+  },
 });
 
 module.exports = Device;

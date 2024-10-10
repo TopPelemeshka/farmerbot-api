@@ -19,21 +19,26 @@ const sendCommand = async (commandData) => {
       timestamp: commandData.timestamp || new Date().toISOString(),
     };
 
+    const device = await Device.findByPk(command.device_id);
+    if (device) {
+      command.port = device.port;
+      command.performance = device.performance;
+    }
+
     const channel = getChannel();
     await channel.assertQueue(QUEUE_NAME, { durable: true });
 
-    // Отправка команды в очередь
     channel.sendToQueue(
       QUEUE_NAME,
       Buffer.from(JSON.stringify(command)),
-      { persistent: true } // Сообщение сохраняется на диск
+      { persistent: true }
     );
 
     console.log('Команда отправлена в очередь:', command);
     return command;
   } catch (error) {
     console.error('Ошибка при отправке команды в очередь:', error);
-    throw error; // Пробрасываем ошибку дальше
+    throw error;
   }
 };
 

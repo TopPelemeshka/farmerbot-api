@@ -1,16 +1,16 @@
 openapi: 3.0.0
 info:
-  title: Farm Bot API
+  title: FarmerBot API
   version: 1.0.0
   description: API для управления фермер-ботом
 servers:
   - url: http://localhost:3000
+security:
+  - ApiKeyAuth: []
 paths:
   /api/devices:
     get:
       summary: Получить все устройства
-      security:
-        - ApiKeyAuth: []
       responses:
         '200':
           description: Список устройств
@@ -22,8 +22,6 @@ paths:
                   $ref: '#/components/schemas/Device'
     post:
       summary: Создать новое устройство
-      security:
-        - ApiKeyAuth: []
       requestBody:
         required: true
         content:
@@ -37,11 +35,49 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Device'
+        '400':
+          description: Ошибка валидации данных
+  /api/devices/{id}/activate:
+    patch:
+      summary: Активировать устройство
+      parameters:
+        - in: path
+          name: id
+          schema:
+            type: string
+          required: true
+          description: ID устройства
+      responses:
+        '200':
+          description: Устройство активировано
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Device'
+        '404':
+          description: Устройство не найдено
+  /api/devices/{id}/deactivate:
+    patch:
+      summary: Деактивировать устройство
+      parameters:
+        - in: path
+          name: id
+          schema:
+            type: string
+          required: true
+          description: ID устройства
+      responses:
+        '200':
+          description: Устройство деактивировано
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Device'
+        '404':
+          description: Устройство не найдено
   /api/devices/{id}/commands:
     post:
       summary: Отправить команду устройству
-      security:
-        - ApiKeyAuth: []
       parameters:
         - in: path
           name: id
@@ -62,6 +98,118 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CommandResponse'
+        '400':
+          description: Ошибка валидации данных
+        '404':
+          description: Устройство не найдено
+  /api/devices/{id}/schedules:
+    post:
+      summary: Создать расписание для устройства
+      parameters:
+        - in: path
+          name: id
+          schema:
+            type: string
+          required: true
+          description: ID устройства
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewSchedule'
+      responses:
+        '201':
+          description: Расписание создано
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Schedule'
+        '400':
+          description: Ошибка валидации данных
+    get:
+      summary: Получить расписания устройства
+      parameters:
+        - in: path
+          name: id
+          schema:
+            type: string
+          required: true
+          description: ID устройства
+      responses:
+        '200':
+          description: Список расписаний
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Schedule'
+        '404':
+          description: Устройство не найдено
+  /api/devices/{id}/schedules/{scheduleId}:
+    delete:
+      summary: Удалить расписание
+      parameters:
+        - in: path
+          name: id
+          schema:
+            type: string
+          required: true
+          description: ID устройства
+        - in: path
+          name: scheduleId
+          schema:
+            type: string
+          required: true
+          description: ID расписания
+      responses:
+        '200':
+          description: Расписание удалено
+        '404':
+          description: Расписание или устройство не найдено
+  /api/devices/{id}/operations:
+    get:
+      summary: Получить историю операций устройства
+      parameters:
+        - in: path
+          name: id
+          schema:
+            type: string
+          required: true
+          description: ID устройства
+      responses:
+        '200':
+          description: Список операций
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OperationHistory'
+        '404':
+          description: Устройство не найдено
+  /api/devices/{id}/sensor-data:
+    get:
+      summary: Получить данные с датчика
+      parameters:
+        - in: path
+          name: id
+          schema:
+            type: string
+          required: true
+          description: ID устройства (датчика)
+      responses:
+        '200':
+          description: Список данных с датчика
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SensorData'
+        '404':
+          description: Устройство не найдено или не является датчиком
 components:
   securitySchemes:
     ApiKeyAuth:
@@ -76,12 +224,21 @@ components:
           type: string
         type:
           type: string
+          enum: [sensor, camera, lamp, irrigation, ventilation, manipulator]
         name:
           type: string
         status:
           type: string
         location:
           type: string
+        module:
+          type: string
+        is_active:
+          type: boolean
+        port:
+          type: integer
+        performance:
+          type: number
         createdAt:
           type: string
         updatedAt:
@@ -92,19 +249,26 @@ components:
         - type
         - name
         - location
+        - module
+        - port
       properties:
         type:
           type: string
-          enum: [sensor, camera, lamp, irrigation, manipulator]
+          enum: [sensor, camera, lamp, irrigation, ventilation, manipulator]
         name:
           type: string
         location:
           type: string
+        module:
+          type: string
+        port:
+          type: integer
+        performance:
+          type: number
     Command:
       type: object
       required:
         - command_type
-        - parameters
       properties:
         command_type:
           type: string
@@ -116,15 +280,130 @@ components:
         message:
           type: string
         command:
+          $ref: '#/components/schemas/CommandDetails'
+    CommandDetails:
+      type: object
+      properties:
+        command_id:
+          type: string
+        device_id:
+          type: string
+        command_type:
+          type: string
+        parameters:
           type: object
-          properties:
-            command_id:
-              type: string
-            device_id:
-              type: string
-            command_type:
-              type: string
-            parameters:
-              type: object
-            timestamp:
-              type: string
+        timestamp:
+          type: string
+    Schedule:
+      type: object
+      properties:
+        id:
+          type: string
+        device_id:
+          type: string
+        schedule_type:
+          type: string
+          enum: [interval, range, custom_times, periodic]
+        interval:
+          type: integer
+        time_ranges:
+          type: array
+          items:
+            $ref: '#/components/schemas/TimeRange'
+        custom_times:
+          type: array
+          items:
+            $ref: '#/components/schemas/CustomTime'
+        volume:
+          type: number
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+    NewSchedule:
+      type: object
+      required:
+        - schedule_type
+      properties:
+        schedule_type:
+          type: string
+          enum: [interval, range, custom_times, periodic]
+        interval:
+          type: integer
+        time_ranges:
+          type: array
+          items:
+            $ref: '#/components/schemas/TimeRange'
+        custom_times:
+          type: array
+          items:
+            $ref: '#/components/schemas/CustomTime'
+        volume:
+          type: number
+    TimeRange:
+      type: object
+      required:
+        - range
+        - power
+      properties:
+        range:
+          type: string
+          description: Временной диапазон в формате HH:MM-HH:MM
+        power:
+          type: number
+          description: Мощность в процентах
+    CustomTime:
+      type: object
+      required:
+        - time
+        - volume
+      properties:
+        time:
+          type: string
+          description: Время в формате HH:MM
+        volume:
+          type: number
+          description: Объём воды в миллилитрах
+    SensorData:
+      type: object
+      properties:
+        id:
+          type: string
+        device_id:
+          type: string
+        temperature:
+          type: number
+        humidity:
+          type: number
+        co2:
+          type: number
+        light_intensity:
+          type: number
+        soil_moisture:
+          type: number
+        soil_ph:
+          type: number
+        pressure:
+          type: number
+        oxygen:
+          type: number
+        uv_index:
+          type: number
+        timestamp:
+          type: string
+    OperationHistory:
+      type: object
+      properties:
+        id:
+          type: string
+        device_id:
+          type: string
+        operation_type:
+          type: string
+          enum: [irrigation, ventilation, lighting, sensor]
+        parameters:
+          type: object
+        success:
+          type: boolean
+        timestamp:
+          type: string

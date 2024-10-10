@@ -17,7 +17,7 @@ const app = express();
 
 // Загрузка Swagger документации (если используется)
 const swaggerDocument = YAML.load(path.join(__dirname, '..', 'swagger.yaml'));
-console.log('Swagger документ загружен:', swaggerDocument);
+console.log('Swagger документ загружен.');
 
 // Middleware для логирования HTTP-запросов
 app.use(morgan('combined'));
