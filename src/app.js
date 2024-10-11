@@ -25,6 +25,10 @@ app.use(morgan('combined'));
 // Middleware для парсинга JSON
 app.use(express.json());
 
+// Подключаем middleware для логирования запросов
+const requestLogger = require('./middlewares/requestLogger');
+app.use(requestLogger);
+
 
 // Маршруты документации Swagger (если используется)
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument));

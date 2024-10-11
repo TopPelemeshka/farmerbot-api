@@ -23,7 +23,7 @@ const Device = sequelize.define('Device', {
   },
   location: {
     type: DataTypes.STRING,
-    allowNull: false,
+    allowNull: true,
   },
   module: {
     type: DataTypes.STRING,
@@ -42,7 +42,7 @@ const Device = sequelize.define('Device', {
     type: DataTypes.INTEGER,
     allowNull: false,
     validate: {
-      min: 1,
+      min: 0,
       max: 65535,
     },
   },
@@ -65,11 +65,14 @@ const Device = sequelize.define('Device', {
   hooks: {
     beforeValidate: (device, options) => {
       const typesRequiringPerformance = ['irrigation', 'lamp', 'ventilation'];
-      if (typesRequiringPerformance.includes(device.type) && !device.performance) {
+      if (
+        typesRequiringPerformance.includes(device.type) &&
+        (device.performance === undefined || device.performance === null)
+      ) {
         throw new Error(`Поле "performance" обязательно для устройства типа "${device.type}".`);
       }
     },
-  },
+},
 });
 
 module.exports = Device;

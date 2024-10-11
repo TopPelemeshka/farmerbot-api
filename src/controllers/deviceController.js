@@ -22,12 +22,11 @@ const getAllDevices = async (req, res) => {
 // Пример контроллера для создания нового устройства
 const createDevice = async (req, res) => {
   try {
-    const { type, name, location, module } = req.body;
-    const newDevice = await Device.create({ type, name, location, module });
-    res.status(201).json(newDevice);
+    const device = await Device.create(req.body);
+    res.status(201).json(device);
   } catch (error) {
     console.error('Ошибка при создании устройства:', error);
-    res.status(500).json({ message: 'Внутренняя ошибка сервера' });
+    res.status(400).json({ message: error.message });
   }
 };
 
