@@ -3,22 +3,30 @@
 const { connectDB, sequelize } = require('./config/db'); // Импорт connectDB и sequelize
 const { connectRabbitMQ } = require('./config/rabbitmq');
 const { startCommandConsumer } = require('./consumers/commandConsumer');
-const models = require('./models'); // Импорт моделей и определение ассоциаций
 const { startScheduler } = require('./scheduler');
+const logger = require('./utils/logger'); // Импортируем логгер
 
 const startWorker = async () => {
     try {
-    await connectDB();
-    await sequelize.sync({ alter: true }); // Синхронизация моделей с базой данных
-    await connectRabbitMQ();
-    await startScheduler();
+        logger.info('[worker] Запрос на подключение к базе данных.');
+        await connectDB();
 
-    startCommandConsumer();
-    console.log('Воркер запущен и подключен к базе данных.');
+        logger.info('[worker] Запрос на синхронизацию схемы базы данных.');
+        await sequelize.sync({ alter: true });
 
+        logger.info('[worker] Запрос на подключение к RabbitMQ.');
+        await connectRabbitMQ();
+
+        logger.info('Запрос на запуск планировщика задач.');
+        await startScheduler();
+
+        logger.info('Запрос на запуск потребитель команд.');
+        await startCommandConsumer();
+
+        logger.info('Воркер полностью запущен и готов к работе.');
     } catch (error) {
-      console.error('Ошибка при запуске воркера:', error);
-      process.exit(1);
+        logger.error(`Ошибка при запуске воркера: ${error.message}`);
+        process.exit(1);
     }
 };
 

@@ -1,6 +1,7 @@
 // src/config/rabbitmq.js
 
 const amqp = require('amqplib');
+const logger = require('../utils/logger'); // Импортируем логгер
 require('dotenv').config();
 
 let channel = null;
@@ -9,9 +10,9 @@ const connectRabbitMQ = async () => {
   try {
     const connection = await amqp.connect(process.env.RABBITMQ_URL);
     channel = await connection.createChannel();
-    console.log('Подключение к RabbitMQ успешно установлено.');
+    logger.info('Подключение к RabbitMQ успешно установлено.');
   } catch (error) {
-    console.error('Невозможно подключиться к RabbitMQ:', error);
+    logger.error(`Невозможно подключиться к RabbitMQ: ${error.message}`);
     process.exit(1);
   }
 };

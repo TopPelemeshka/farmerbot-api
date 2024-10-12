@@ -2,6 +2,8 @@
 
 const { getChannel } = require('../config/rabbitmq');
 const { v4: uuidv4 } = require('uuid');
+const logger = require('../utils/logger'); // Импортируем логгер
+const Device = require('../models/device'); // Импортируем модель Device
 
 const QUEUE_NAME = 'commands_queue';
 
@@ -34,10 +36,10 @@ const sendCommand = async (commandData) => {
       { persistent: true }
     );
 
-    console.log('Команда отправлена в очередь:', command);
+    logger.info('Команда отправлена в очередь:', command);
     return command;
   } catch (error) {
-    console.error('Ошибка при отправке команды в очередь:', error);
+    logger.error(`Ошибка при отправке команды в очередь: ${error.message}`);
     throw error;
   }
 };

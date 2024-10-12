@@ -1,4 +1,7 @@
+// src/config/db.js
+
 const { Sequelize } = require('sequelize');
+const logger = require('../utils/logger'); // Импортируем логгер
 require('dotenv').config();
 
 // Инициализация Sequelize
@@ -18,9 +21,9 @@ const sequelize = new Sequelize(
 const connectDB = async () => {
   try {
     await sequelize.authenticate();
-    console.log('Подключение к базе данных успешно установлено.');
+    logger.info('Подключение к базе данных успешно установлено.');
   } catch (error) {
-    console.error('Невозможно подключиться к базе данных:', error);
+    logger.error(`Невозможно подключиться к базе данных: ${error.message}`);
     process.exit(1);
   }
 };

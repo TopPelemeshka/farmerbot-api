@@ -4,33 +4,65 @@ const Device = require('../models/device');
 const Command = require('../models/command');
 const { sendCommand } = require('../producers/sendCommand');
 const { v4: uuidv4 } = require('uuid');
-const commandsConfig = require('../config/commands'); // Импортируем конфигурацию команд
+const commandsConfig = require('../config/commands');
+const logger = require('../utils/logger'); // Импортируем логгер
 
-// Пример контроллера для получения всех устройств
+/**
+ * Получение всех устройств
+ */
 const getAllDevices = async (req, res) => {
   try {
     const devices = await Device.findAll({
       include: [{ model: Command, as: 'commands' }],
     });
+    logger.info(`Получено ${devices.length} устройств.`);
     res.json(devices);
   } catch (error) {
-    console.error('Ошибка при получении устройств:', error);
-    res.status(500).json({ message: 'Внутренняя ошибка сервера' });
+    logger.error(`Ошибка при получении устройств: ${error.message}`);
+    res.status(500).json({ message: 'Внутренняя ошибка сервера.' });
   }
 };
 
-// Пример контроллера для создания нового устройства
+/**
+ * Создание нового устройства
+ */
 const createDevice = async (req, res) => {
   try {
     const device = await Device.create(req.body);
+    logger.info(`Добавлено новое устройство: ID=${device.id}, Name=${device.name}`);
     res.status(201).json(device);
   } catch (error) {
-    console.error('Ошибка при создании устройства:', error);
+    logger.error(`Ошибка при создании устройства: ${error.message}`);
     res.status(400).json({ message: error.message });
   }
 };
 
-// Пример контроллера для отправки команды устройству
+/**
+ * Удаление устройства по ID
+ */
+const deleteDevice = async (req, res) => {
+  const { id } = req.params;
+
+  try {
+    const device = await Device.findByPk(id);
+
+    if (!device) {
+      logger.warn(`Устройство с ID=${id} не найдено.`);
+      return res.status(404).json({ message: 'Устройство не найдено.' });
+    }
+
+    await device.destroy();
+    logger.info(`Устройство удалено: ID=${id}`);
+    res.status(200).json({ message: 'Устройство успешно удалено.' });
+  } catch (error) {
+    logger.error(`Ошибка при удалении устройства ID=${id}: ${error.message}`);
+    res.status(500).json({ message: 'Внутренняя ошибка сервера.' });
+  }
+};
+
+/**
+ * Отправка команды устройству
+ */
 const sendDeviceCommand = async (req, res) => {
   try {
     const { id } = req.params; // ID устройства
@@ -39,12 +71,14 @@ const sendDeviceCommand = async (req, res) => {
     // Проверка существования устройства
     const device = await Device.findByPk(id);
     if (!device) {
+      logger.warn(`Попытка отправить команду для несуществующего устройства: ID=${id}`);
       return res.status(404).json({ message: 'Устройство не найдено.' });
     }
 
     // Проверка допустимости команды для типа устройства
-    const allowedCommands = commandsConfig[device.type].commands;
+    const allowedCommands = commandsConfig[device.type]?.commands || [];
     if (!allowedCommands.includes(command_type)) {
+      logger.warn(`Недопустимая команда "${command_type}" для устройства типа "${device.type}" (ID=${id})`);
       return res.status(400).json({ message: `Команда "${command_type}" недопустима для устройства типа "${device.type}".` });
     }
 
@@ -66,50 +100,76 @@ const sendDeviceCommand = async (req, res) => {
       timestamp: new Date().toISOString(),
     });
 
+    logger.info(`Команда "${command_type}" отправлена устройству ID=${id} с параметрами: ${JSON.stringify(parameters)}`);
     res.status(200).json({ message: 'Команда отправлена.', command });
   } catch (error) {
-    console.error('Ошибка при отправке команды:', error);
-    res.status(500).json({ message: 'Внутренняя ошибка сервера' });
+    logger.error(`Ошибка при отправке команды устройству ID=${req.params.id}: ${error.message}`);
+    res.status(500).json({ message: 'Внутренняя ошибка сервера.' });
   }
 };
 
-// Активация устройства
+/**
+ * Активация устройства
+ */
 const activateDevice = async (req, res) => {
+  const { id } = req.params;
+
   try {
-    const { id } = req.params;
     const device = await Device.findByPk(id);
     if (!device) {
+      logger.warn(`Попытка активации несуществующего устройства: ID=${id}`);
       return res.status(404).json({ message: 'Устройство не найдено.' });
     }
+
+    if (device.is_active) {
+      logger.info(`Устройство ID=${id} уже активно.`);
+      return res.status(200).json({ message: 'Устройство уже активно.', device });
+    }
+
     device.is_active = true;
     await device.save();
+
+    logger.info(`Устройство активировано: ID=${id}`);
     res.status(200).json({ message: 'Устройство активировано.', device });
   } catch (error) {
-    console.error('Ошибка при активации устройства:', error);
-    res.status(500).json({ message: 'Внутренняя ошибка сервера' });
+    logger.error(`Ошибка при активации устройства ID=${id}: ${error.message}`);
+    res.status(500).json({ message: 'Внутренняя ошибка сервера.' });
   }
 };
 
-// Деактивация устройства
+/**
+ * Деактивация устройства
+ */
 const deactivateDevice = async (req, res) => {
+  const { id } = req.params;
+
   try {
-    const { id } = req.params;
     const device = await Device.findByPk(id);
     if (!device) {
+      logger.warn(`Попытка деактивации несуществующего устройства: ID=${id}`);
       return res.status(404).json({ message: 'Устройство не найдено.' });
     }
+
+    if (!device.is_active) {
+      logger.info(`Устройство ID=${id} уже деактивировано.`);
+      return res.status(200).json({ message: 'Устройство уже деактивировано.', device });
+    }
+
     device.is_active = false;
     await device.save();
+
+    logger.info(`Устройство деактивировано: ID=${id}`);
     res.status(200).json({ message: 'Устройство деактивировано.', device });
   } catch (error) {
-    console.error('Ошибка при деактивации устройства:', error);
-    res.status(500).json({ message: 'Внутренняя ошибка сервера' });
+    logger.error(`Ошибка при деактивации устройства ID=${id}: ${error.message}`);
+    res.status(500).json({ message: 'Внутренняя ошибка сервера.' });
   }
 };
 
 module.exports = {
   getAllDevices,
   createDevice,
+  deleteDevice,
   sendDeviceCommand,
   activateDevice,
   deactivateDevice,

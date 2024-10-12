@@ -8,16 +8,17 @@ const path = require('path');
 const { connectDB, sequelize } = require('./config/db');
 const models = require('./models'); // Импорт моделей и определение ассоциаций
 const { connectRabbitMQ } = require('./config/rabbitmq');
-const { startCommandConsumer } = require('./consumers/commandConsumer');
 const deviceRoutes = require('./routes/devices');
 const { authenticate, authenticateFromEnv } = require('./middlewares/authenticate');
+const errorHandler = require('./middlewares/errorHandler'); // Импорт обработчика ошибок
+const logger = require('./utils/logger'); // Импорт логгера
 require('dotenv').config();
 
 const app = express();
 
 // Загрузка Swagger документации (если используется)
 const swaggerDocument = YAML.load(path.join(__dirname, '..', 'swagger.yaml'));
-console.log('Swagger документ загружен.');
+logger.info('Swagger документ загружен.');
 
 // Middleware для логирования HTTP-запросов
 app.use(morgan('combined'));
@@ -29,7 +30,6 @@ app.use(express.json());
 const requestLogger = require('./middlewares/requestLogger');
 app.use(requestLogger);
 
-
 // Маршруты документации Swagger (если используется)
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument));
 
@@ -37,7 +37,6 @@ app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument));
 app.get('/', (req, res) => {
   res.send('Фермер-Бот API работает! Посетите /api-docs для документации.');
 });
-
 
 // Middleware для аутентификации API-ключа
 // Выберите один из следующих вариантов:
@@ -51,22 +50,27 @@ app.use(authenticate);
 // Маршруты API
 app.use('/api/devices', deviceRoutes);
 
-
+// Централизованный обработчик ошибок (должен быть подключён после всех маршрутов)
+app.use(errorHandler);
 
 // Инициализация сервера
 const startServer = async () => {
   try {
-  await connectDB();
-  await connectRabbitMQ();
-  await startCommandConsumer(); // Запуск потребителя команд
-  await sequelize.sync({ alter: true }); // Синхронизация моделей с базой данных
+    logger.info('[app] Запрос на подключение к базе данных.');
+    await connectDB();
 
-  const PORT = process.env.PORT || 3000;
+    logger.info('[app] Запрос на подключение к RabbitMQ.');
+    await connectRabbitMQ();
+
+    logger.info('[app] Запрос на синхронизацию схемы базы данных.');
+    await sequelize.sync({ alter: true });
+
+    const PORT = process.env.PORT || 3000;
     app.listen(PORT, () => {
-      console.log(`Сервер запущен на порту ${PORT}`);
+      logger.info(`Сервер запущен на порту ${PORT}`);
     });
   } catch (error) {
-    console.error('Ошибка при запуске сервера:', error);
+    logger.error(`Ошибка при запуске сервера: ${error.message}`);
     process.exit(1);
   }
 };

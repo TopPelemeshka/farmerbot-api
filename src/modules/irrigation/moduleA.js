@@ -2,12 +2,12 @@
 
 const turnOn = async (device) => {
   // Логика включения полива
-  console.log(`Полив ${device.id} включен на порту ${device.port}.`);
+  console.log(`[МОДУЛЬ] Полив ${device.id} включен на порту ${device.port}.`);
 };
 
 const turnOff = async (device) => {
   // Логика выключения полива
-  console.log(`Полив ${device.id} выключен на порту ${device.port}.`);
+  console.log(`[МОДУЛЬ] Полив ${device.id} выключен на порту ${device.port}.`);
 };
 
 const waterVolume = async (device, volume) => {
@@ -22,12 +22,12 @@ const waterVolume = async (device, volume) => {
 
   await turnOn(device);
 
-  console.log(`Полив ${device.id} будет работать ${timeInMilliseconds} мс для подачи ${volume} мл воды.`);
+  console.log(`[МОДУЛЬ] Полив ${device.id} будет работать ${timeInMilliseconds} мс для подачи ${volume} мл воды.`);
 
   // Планируем отключение устройства после заданного времени
   setTimeout(async () => {
     await turnOff(device);
-    console.log(`Полив ${device.id} завершён.`);
+    console.log(`[МОДУЛЬ] Полив ${device.id} завершён.`);
   }, timeInMilliseconds);
 };
 

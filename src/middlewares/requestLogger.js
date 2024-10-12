@@ -1,6 +1,7 @@
 // src/middleware/requestLogger.js
 
 const { RequestLog } = require('../models');
+const logger = require('../utils/logger'); // Добавим логгер для ошибок в логгере
 
 module.exports = (req, res, next) => {
   const startHrTime = process.hrtime();
@@ -69,10 +70,11 @@ module.exports = (req, res, next) => {
         errorMessage: errorMessage,
       });
     } catch (err) {
-      console.error('Ошибка при сохранении лога запроса:', err);
+      logger.error(`Ошибка при сохранении лога запроса: ${err.message}`);
       // Не прерываем выполнение при ошибке логирования
     }
   });
 
   next();
 };
+

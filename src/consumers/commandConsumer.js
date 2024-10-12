@@ -6,21 +6,25 @@ const Command = require('../models/command');
 const commandsConfig = require('../config/commands'); // Импортируем конфигурацию команд
 const SensorData = require('../models/sensorData'); // Не забудьте импортировать модель
 const OperationHistory = require('../models/operationHistory');
+const logger = require('../utils/logger'); // Импортируем логгер
 
 const QUEUE_NAME = 'commands_queue';
 
+/**
+ * Функция для запуска потребителя команд
+ */
 const startCommandConsumer = async () => {
   try {
     const channel = getChannel();
     await channel.assertQueue(QUEUE_NAME, { durable: true });
     channel.prefetch(1); // Обработка одного сообщения за раз
 
-    console.log(`Ожидание сообщений в очереди: ${QUEUE_NAME}`);
+    logger.info(`Потребитель команд запущен, ожидание сообщений в очереди: ${QUEUE_NAME}`);
 
     channel.consume(QUEUE_NAME, async (msg) => {
       if (msg !== null) {
         const command = JSON.parse(msg.content.toString());
-        console.log('Получена команда:', command);
+        logger.info(`Получена команда: ${JSON.stringify(command)}`);
 
         try {
           // Получение устройства
@@ -31,8 +35,8 @@ const startCommandConsumer = async () => {
 
           // Проверка активности устройства
           if (!device.is_active) {
-            console.log(`Устройство ${device.id} неактивно. Команда пропущена.`);
-            // Обновление статуса команды как неудачной или просто пропуск
+            logger.warn(`Устройство ${device.id} неактивно. Команда пропущена.`);
+            // Обновление статуса команды как неудачной
             await Command.update(
               { status: 'failed' },
               { where: { command_id: command.command_id } }
@@ -44,8 +48,8 @@ const startCommandConsumer = async () => {
           // Получение типа устройства и модуля
           const { type, module } = device;
 
-          // Проверка допустимости команды (дополнительно, если нужно)
-          const allowedCommands = commandsConfig[type].commands;
+          // Проверка допустимости команды
+          const allowedCommands = commandsConfig[type]?.commands || [];
           if (!allowedCommands.includes(command.command_type)) {
             throw new Error(`Команда "${command.command_type}" недопустима для устройства типа "${type}".`);
           }
@@ -69,7 +73,7 @@ const startCommandConsumer = async () => {
               break;
             case 'manipulator':
               // Пока не трогаем
-              console.log('Manipulator команды пока не обрабатываются.');
+              logger.info('Manipulator команды пока не обрабатываются.');
               break;
             default:
               throw new Error(`Неизвестный тип устройства: ${type}`);
@@ -82,9 +86,9 @@ const startCommandConsumer = async () => {
           );
 
           channel.ack(msg);
-          console.log('Команда выполнена и подтверждена.');
+          logger.info(`Команда "${command.command_type}" выполнена и подтверждена для устройства ID=${device.id}.`);
         } catch (error) {
-          console.error('Ошибка при выполнении команды:', error);
+          logger.error(`Ошибка при выполнении команды: ${error.message}`);
           // Обновление статуса команды как неудачной
           await Command.update(
             { status: 'failed' },
@@ -95,7 +99,7 @@ const startCommandConsumer = async () => {
       }
     });
   } catch (error) {
-    console.error('Ошибка потребителя команд:', error);
+    logger.error(`Ошибка потребителя команд: ${error.message}`);
   }
 };
 
@@ -111,7 +115,7 @@ const handleSensorCommand = async (device, command) => {
 
   try {
     const data = await sensorModule.getData(device);
-    console.log(`Данные с сенсора (ID: ${device.id}):`, data);
+    logger.info(`Данные с сенсора (ID: ${device.id}): ${JSON.stringify(data)}`);
 
     // Подготовка данных для сохранения
     const sensorData = {
@@ -152,7 +156,7 @@ const handleSensorCommand = async (device, command) => {
     // Сохранение данных в базе
     await SensorData.create(sensorData);
 
-    // Сохранение успешной операции в истории (если требуется)
+    // Сохранение успешной операции в истории
     await OperationHistory.create({
       device_id: device.id,
       operation_type: 'sensor',
@@ -160,9 +164,9 @@ const handleSensorCommand = async (device, command) => {
       success: true,
     });
 
-    console.log(`Данные с сенсора ${device.id} успешно сохранены.`);
+    logger.info(`Данные с сенсора ${device.id} успешно сохранены.`);
   } catch (error) {
-    console.error('Ошибка при обработке данных сенсора:', error);
+    logger.error(`Ошибка при обработке данных сенсора ${device.id}: ${error.message}`);
 
     // Сохранение неуспешной операции в истории
     await OperationHistory.create({
@@ -186,7 +190,7 @@ const handleCameraCommand = async (device, command) => {
   }
 
   const photo = await cameraModule.getPhoto(device);
-  console.log(`Фото с камеры (ID: ${device.id}):`, photo);
+  logger.info(`Фото с камеры (ID: ${device.id}): ${JSON.stringify(photo)}`);
   // Здесь можно сохранить фото или выполнить другие действия
 };
 
@@ -202,18 +206,20 @@ const handleLampCommand = async (device, command) => {
     case 'turnOn':
       const power = command.parameters && command.parameters.power ? command.parameters.power : 100;
       await lampModule.turnOn(device, power);
+      logger.info(`Лампа ${device.id} включена с мощностью ${power}% на порту ${device.port}.`);
       break;
     case 'turnOff':
       await lampModule.turnOff(device);
+      logger.info(`Лампа ${device.id} выключена на порту ${device.port}.`);
       break;
     default:
       throw new Error(`Неизвестная команда для лампы: ${command.command_type}`);
   }
 
-  // Сохранение успешной операции в истории (если требуется)
+  // Сохранение успешной операции в истории
   await OperationHistory.create({
     device_id: device.id,
-    operation_type: 'lighting',
+    operation_type: 'lamps',
     parameters: command.parameters,
     success: true,
   });
@@ -231,12 +237,15 @@ const handleIrrigationCommand = async (device, command) => {
     switch (command.command_type) {
       case 'turnOn':
         await irrigationModule.turnOn(device);
+        logger.info(`Ирригация ${device.id} включена на порту ${device.port}.`);
         break;
       case 'turnOff':
         await irrigationModule.turnOff(device);
+        logger.info(`Ирригация ${device.id} выключена на порту ${device.port}.`);
         break;
       case 'waterVolume':
         await irrigationModule.waterVolume(device, command.parameters.volume);
+        logger.info(`Ирригация ${device.id} запущена с объёмом воды ${command.parameters.volume} мл.`);
         break;
       default:
         throw new Error(`Неизвестная команда для полива: ${command.command_type}`);
@@ -250,6 +259,8 @@ const handleIrrigationCommand = async (device, command) => {
       success: true,
     });
   } catch (error) {
+    logger.error(`Ошибка при выполнении команды ирригации для устройства ID=${device.id}: ${error.message}`);
+
     // Сохранение неуспешной операции
     await OperationHistory.create({
       device_id: device.id,
@@ -257,6 +268,7 @@ const handleIrrigationCommand = async (device, command) => {
       parameters: command.parameters,
       success: false,
     });
+
     throw error; // Пробрасываем ошибку дальше
   }
 };
@@ -273,15 +285,17 @@ const handleVentilationCommand = async (device, command) => {
     case 'turnOn':
       const power = command.parameters && command.parameters.power ? command.parameters.power : 100;
       await ventilationModule.turnOn(device, power);
+      logger.info(`Вентиляция ${device.id} включена с мощностью ${power}% на порту ${device.port}.`);
       break;
     case 'turnOff':
       await ventilationModule.turnOff(device);
+      logger.info(`Вентиляция ${device.id} выключена на порту ${device.port}.`);
       break;
     default:
       throw new Error(`Неизвестная команда для вентиляции: ${command.command_type}`);
   }
 
-  // Сохранение успешной операции в истории (если требуется)
+  // Сохранение успешной операции в истории
   await OperationHistory.create({
     device_id: device.id,
     operation_type: 'ventilation',

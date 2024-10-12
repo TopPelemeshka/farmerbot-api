@@ -17,10 +17,6 @@ const Device = sequelize.define('Device', {
     type: DataTypes.STRING,
     allowNull: false,
   },
-  status: {
-    type: DataTypes.STRING,
-    defaultValue: 'inactive',
-  },
   location: {
     type: DataTypes.STRING,
     allowNull: true,
@@ -36,7 +32,7 @@ const Device = sequelize.define('Device', {
   },
   is_active: {
     type: DataTypes.BOOLEAN,
-    defaultValue: true,
+    defaultValue: false,
   },
   port: {
     type: DataTypes.INTEGER,

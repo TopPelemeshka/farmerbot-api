@@ -2,7 +2,7 @@
 
 const getData = async (device) => {
   // Логика получения данных с сенсора moduleB
-
+  console.log(`[МОДУЛЬ] Датчик ${device.id} снял показатели на порту ${device.port}.`);
   // Этот сенсор может измерять pH почвы и влажность почвы
 
   return {

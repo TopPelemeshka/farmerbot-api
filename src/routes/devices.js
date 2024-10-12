@@ -3,19 +3,20 @@
 const express = require('express');
 const router = express.Router();
 const deviceController = require('../controllers/deviceController');
-const { body, validationResult } = require('express-validator');
+const { body, param, validationResult } = require('express-validator');
 const commandsConfig = require('../config/commands'); // Импортируем конфигурацию команд
 const scheduleController = require('../controllers/scheduleController');
+const loadAllowedModules = require('../utils/loadModules'); // Импортируем утилиту загрузки модулей
 
-// Допустимые модули для каждого типа устройства
-const allowedModules = {
-  sensor: ['moduleA', 'moduleB', 'moduleC'], // Пример модулей сенсоров
-  camera: ['moduleA', 'moduleB'],
-  lamp: ['moduleA', 'moduleB'],
-  irrigation: ['moduleA', 'moduleB'],
-  ventilation: ['moduleA', 'moduleB'],
-  manipulator: [], // Пока не трогаем
+// Валидатор для UUID
+const validateUUID = (paramName) => {
+  return param(paramName)
+    .isUUID()
+    .withMessage(`${paramName} должен быть валидным UUID.`);
 };
+
+// Загрузка допустимых модулей динамически
+const allowedModules = loadAllowedModules();
 
 // Маршрут для получения всех устройств
 router.get('/', deviceController.getAllDevices);
@@ -57,9 +58,25 @@ router.post('/',
   deviceController.createDevice
 );
 
+// Маршрут для удаления устройства
+router.delete('/:id',
+  [
+    validateUUID('id'),
+  ],
+  async (req, res, next) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({ errors: errors.array() });
+    }
+    next();
+  },
+  deviceController.deleteDevice
+);
+
 // Маршрут для отправки команды устройству с валидацией
 router.post('/:id/commands',
   [
+    validateUUID('id'),
     body('command_type').isString().notEmpty(),
     body('parameters').optional().isObject(),
   ],
@@ -74,12 +91,85 @@ router.post('/:id/commands',
 );
 
 // Маршруты для активации/деактивации устройства
-router.patch('/:id/activate', deviceController.activateDevice);
-router.patch('/:id/deactivate', deviceController.deactivateDevice);
+router.patch('/:id/activate',
+  [
+    validateUUID('id'),
+  ],
+  async (req, res, next) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({ errors: errors.array() });
+    }
+    next();
+  },
+  deviceController.activateDevice
+);
+
+router.patch('/:id/deactivate',
+  [
+    validateUUID('id'),
+  ],
+  async (req, res, next) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({ errors: errors.array() });
+    }
+    next();
+  },
+  deviceController.deactivateDevice
+);
 
 // Маршруты для управления расписанием
-router.post('/:id/schedules', scheduleController.createSchedule);
-router.get('/:id/schedules', scheduleController.getDeviceSchedules);
-router.delete('/:id/schedules/:scheduleId', scheduleController.deleteSchedule);
+router.post('/:id/schedules',
+  [
+    validateUUID('id'),
+    body('schedule_type').isIn(['interval', 'range', 'custom_times', 'periodic']).withMessage('Недопустимый тип расписания.'),
+    body('interval').optional().isInt({ gt: 0 }).withMessage('Интервал должен быть положительным целым числом.'),
+    body('time_ranges').optional().isArray().withMessage('time_ranges должен быть массивом.'),
+    body('time_ranges.*.range').matches(/^\d{2}:\d{2}-\d{2}:\d{2}$/).withMessage('range должен быть в формате "HH:MM-HH:MM".'),
+    body('time_ranges.*.power').isFloat({ min: 0, max: 100 }).withMessage('power должен быть числом от 0 до 100.'),
+    body('custom_times').optional().isArray().withMessage('custom_times должен быть массивом.'),
+    body('custom_times.*.time').matches(/^\d{2}:\d{2}$/).withMessage('time должен быть в формате "HH:MM".'),
+    body('custom_times.*.volume').isFloat({ gt: 0 }).withMessage('volume должен быть положительным числом.'),
+    body('volume').optional().isFloat({ gt: 0 }).withMessage('volume должен быть положительным числом.'),
+  ],
+  async (req, res, next) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({ errors: errors.array() });
+    }
+    next();
+  },
+  scheduleController.createSchedule
+);
+
+router.get('/:id/schedules',
+  [
+    validateUUID('id'),
+  ],
+  async (req, res, next) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({ errors: errors.array() });
+    }
+    next();
+  },
+  scheduleController.getDeviceSchedules
+);
+
+router.delete('/:id/schedules/:scheduleId',
+  [
+    validateUUID('id'),
+    validateUUID('scheduleId'),
+  ],
+  async (req, res, next) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({ errors: errors.array() });
+    }
+    next();
+  },
+  scheduleController.deleteSchedule
+);
 
 module.exports = router;

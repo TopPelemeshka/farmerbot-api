@@ -4,6 +4,7 @@ const cron = require('node-cron');
 const Schedule = require('./models/schedule');
 const Device = require('./models/device');
 const { sendCommand } = require('./producers/sendCommand');
+const logger = require('./utils/logger'); // Импортируем логгер
 
 // Функция для запуска планировщика
 const startScheduler = async () => {
@@ -132,7 +133,7 @@ const startScheduler = async () => {
     }
   });
 
-  console.log('Планировщик обновлён и запущен.');
+  logger.info('Планировщик обновлён и запущен.');
 };
 
 module.exports = { startScheduler };
