@@ -7,6 +7,7 @@ const { body, param, validationResult } = require('express-validator');
 const commandsConfig = require('../config/commands'); // Импортируем конфигурацию команд
 const scheduleController = require('../controllers/scheduleController');
 const loadAllowedModules = require('../utils/loadModules'); // Импортируем утилиту загрузки модулей
+const authorize = require('../middlewares/authorize');
 
 // Валидатор для UUID
 const validateUUID = (paramName) => {
@@ -23,6 +24,7 @@ router.get('/', deviceController.getAllDevices);
 
 // Маршрут для создания нового устройства с валидацией
 router.post('/',
+  authorize(['admin', 'management']), // Только admin и management могут создавать устройства
   [
     body('type').isIn(['sensor', 'camera', 'lamp', 'irrigation', 'manipulator', 'ventilation']),
     body('name').isString().notEmpty(),
@@ -60,6 +62,7 @@ router.post('/',
 
 // Маршрут для удаления устройства
 router.delete('/:id',
+  authorize(['admin', 'management']), // Только admin и management могут удалять устройства
   [
     validateUUID('id'),
   ],
@@ -75,6 +78,7 @@ router.delete('/:id',
 
 // Маршрут для отправки команды устройству с валидацией
 router.post('/:id/commands',
+  authorize(['admin', 'management']), // Только admin и management могут отправлять команды
   [
     validateUUID('id'),
     body('command_type').isString().notEmpty(),
@@ -92,6 +96,7 @@ router.post('/:id/commands',
 
 // Маршруты для активации/деактивации устройства
 router.patch('/:id/activate',
+  authorize(['admin', 'management']), // Только admin и management могут активировать устройства
   [
     validateUUID('id'),
   ],
@@ -106,6 +111,7 @@ router.patch('/:id/activate',
 );
 
 router.patch('/:id/deactivate',
+  authorize(['admin', 'management']), // Только admin и management могут деактивировать устройства
   [
     validateUUID('id'),
   ],
@@ -121,6 +127,7 @@ router.patch('/:id/deactivate',
 
 // Маршруты для управления расписанием
 router.post('/:id/schedules',
+  authorize(['admin', 'management']), // Только admin и management могут управлять расписаниями
   [
     validateUUID('id'),
     body('schedule_type').isIn(['interval', 'range', 'custom_times', 'periodic']).withMessage('Недопустимый тип расписания.'),
@@ -144,6 +151,7 @@ router.post('/:id/schedules',
 );
 
 router.get('/:id/schedules',
+  authorize(['admin', 'management', 'read_only']), // Разрешено читать расписания всем ролям
   [
     validateUUID('id'),
   ],
@@ -158,6 +166,7 @@ router.get('/:id/schedules',
 );
 
 router.delete('/:id/schedules/:scheduleId',
+  authorize(['admin', 'management']), // Только admin и management могут удалять расписания
   [
     validateUUID('id'),
     validateUUID('scheduleId'),

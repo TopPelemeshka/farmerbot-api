@@ -64,11 +64,11 @@ describe('Statistics API', () => {
       expect(cmdRes.data).to.have.property('message', 'Команда отправлена.');
 
       // Немного ждём между командами, чтобы воркер успел их обработать
-      await delay(2000);
+      await delay(1000);
     }
 
     // Дополнительная задержка, чтобы воркер точно обработал все команды и внёс данные в БД
-    await delay(5000);
+    await delay(3000);
   });
 
   it('should return aggregated data for temperature when data is available', async function() {

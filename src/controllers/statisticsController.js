@@ -1,23 +1,32 @@
 // src/controllers/statisticsController.js
 const { Device, SensorData } = require('../models');
 const { Op, fn, col, literal } = require('sequelize');
+const logger = require('../utils/logger'); // Импортируем логгер
 
+/**
+ * Получение статистики по сенсорам
+ */
 const getStatistics = async (req, res) => {
-  try {
-    const { type, group_by, start_date, end_date } = req.query;
+  const { type, group_by, start_date, end_date } = req.query;
 
+  logger.info(`Получен запрос статистики: type=${type}, group_by=${group_by}, start_date=${start_date}, end_date=${end_date}`);
+
+  try {
     // Проверка входных данных
     if (!type || !group_by || !start_date || !end_date) {
+      logger.warn('Не указаны необходимые параметры: type, group_by, start_date, end_date.');
       return res.status(400).json({ message: 'Необходимо указать type, group_by, start_date, end_date.' });
     }
 
     const allowedTypes = ['temperature', 'humidity', 'co2', 'light_intensity', 'soil_moisture', 'soil_ph', 'pressure', 'oxygen', 'uv_index'];
     if (!allowedTypes.includes(type)) {
+      logger.warn(`Неверный тип данных: "${type}". Разрешённые значения: ${allowedTypes.join(', ')}.`);
       return res.status(400).json({ message: `Неверный тип данных. Разрешённые значения: ${allowedTypes.join(', ')}.` });
     }
 
     const allowedGroups = ['minute', 'hour', 'day'];
     if (!allowedGroups.includes(group_by)) {
+      logger.warn(`Неверный интервал группировки: "${group_by}". Разрешённые значения: ${allowedGroups.join(', ')}.`);
       return res.status(400).json({ message: `Неверный интервал группировки. Разрешённые значения: ${allowedGroups.join(', ')}.` });
     }
 
@@ -29,9 +38,13 @@ const getStatistics = async (req, res) => {
       attributes: ['id', 'name', 'location']
     });
 
+    logger.info(`Найдено ${sensorDevices.length} активных сенсоров.`);
+
     const results = [];
 
     for (const device of sensorDevices) {
+      logger.info(`Получение данных для сенсора ID=${device.id}, Name=${device.name}`);
+
       const data = await SensorData.findAll({
         attributes: [
           [fn('date_trunc', truncInterval, col('timestamp')), 'time_interval'],
@@ -48,6 +61,8 @@ const getStatistics = async (req, res) => {
         order: [literal(`date_trunc('${truncInterval}', "SensorData"."timestamp") ASC`)]
       });
 
+      logger.info(`Для сенсора ID=${device.id} получено ${data.length} записей данных.`);
+
       const mappedData = data.map(d => ({
         timestamp: d.getDataValue('time_interval'),
         value: parseFloat(d.getDataValue('avg_value'))
@@ -61,13 +76,15 @@ const getStatistics = async (req, res) => {
       });
     }
 
-    if (results.length === 0) {
+    if (results.length === 0 || results.every(device => device.data.length === 0)) {
+      logger.warn('Нет данных по указанным параметрам.');
       return res.status(404).json({ message: 'Нет данных по указанным параметрам.' });
     }
 
+    logger.info(`Статистика успешно получена. Количество устройств с данными: ${results.length}`);
     res.json(results);
   } catch (error) {
-    console.error(`Ошибка при получении статистики: ${error.message}`);
+    logger.error(`Ошибка при получении статистики: ${error.message}`);
     res.status(500).json({ message: 'Внутренняя ошибка сервера.' });
   }
 };

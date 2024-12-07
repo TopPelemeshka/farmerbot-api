@@ -53,9 +53,6 @@ sudo systemctl start rabbitmq-server
 Автозапуск при перезагрузке
 sudo systemctl enable rabbitmq-server
 
-Создаем API ключи в БД
-node scripts/createApiKeys.js
-
 Запуск сервера
 npm start
 
@@ -87,8 +84,77 @@ pm2 logs farmerbot
 Перезагрузка всей системы
 sudo reboot
 
+Очистка БД
+npm run clear-db
+
+Создание первых api-ключей
+npm run create-keys
+
 Запуск тестирования
 npm test
 
 
-НУЖНО НАСТРОИТЬ РЕЗЕРВНОЕ КОПИРОВАНИЕ БД
+
+
+Далее настройка резервного копирования БД (не проверялось)
+
+Сначала создадим директорию, где будут храниться резервные копии базы данных.
+sudo mkdir -p /var/backups/postgresql
+sudo chown postgres:postgres /var/backups/postgresql
+
+Создаем файл скрипта:
+sudo nano /usr/local/bin/pg_backup.sh
+
+Вставляем в него код:
+#!/bin/bash
+
+# Параметры
+BACKUP_DIR="/var/backups/postgresql"
+DATE=$(date +"%Y-%m-%d_%H-%M-%S")
+DB_NAME="farm_bot"
+USER="postgres"
+PASSWORD="12344321"
+
+# Экспорт переменной окружения для пароля
+export PGPASSWORD=$PASSWORD
+
+# Создание резервной копии
+pg_dump -U $USER -F c $DB_NAME > $BACKUP_DIR/${DB_NAME}_backup_$DATE.dump
+
+# Удаление резервных копий старше 7 дней
+find $BACKUP_DIR -type f -name "${DB_NAME}_backup_*.dump" -mtime +7 -exec rm {} \;
+
+Делаем скрипт исполняемым
+sudo chmod +x /usr/local/bin/pg_backup.sh
+
+Настройка пароля для пользователя postgres без запроса пароля
+sudo -i -u postgres
+nano ~/.pgpass
+
+Добавляем в файл строку:
+localhost:*:farm_bot:postgres:12344321
+
+Устанавливаем правильные права доступа
+chmod 600 ~/.pgpass
+exit
+
+Отредактируем скрипт /usr/local/bin/pg_backup.sh, чтобы он использовал файл .pgpass
+sudo nano /usr/local/bin/pg_backup.sh
+
+Меняем строку так:
+export PGPASSFILE=/var/lib/postgresql/.pgpass
+
+Настройка автоматического выполнения резервного копирования с помощью cron
+sudo crontab -u postgres -e
+
+Добавить такую строку: 
+0 2 * * * /usr/local/bin/pg_backup.sh
+
+Проверка работы резервного копирования
+sudo -u postgres /usr/local/bin/pg_backup.sh
+
+Должен появиться файл
+ls -l /var/backups/postgresql
+
+Также можно проверить записи cron
+sudo crontab -u postgres -l

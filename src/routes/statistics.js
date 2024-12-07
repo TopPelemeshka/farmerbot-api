@@ -3,6 +3,7 @@ const express = require('express');
 const router = express.Router();
 const { query, validationResult } = require('express-validator');
 const { getStatistics } = require('../controllers/statisticsController');
+const authorize = require('../middlewares/authorize');
 
 // Валидация входных данных
 const allowedTypes = ['temperature', 'humidity', 'co2', 'light_intensity', 'soil_moisture', 'soil_ph', 'pressure', 'oxygen', 'uv_index'];

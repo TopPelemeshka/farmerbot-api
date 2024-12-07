@@ -13,6 +13,11 @@ const ApiKey = sequelize.define('ApiKey', {
     type: DataTypes.STRING,
     allowNull: true,
   },
+  role: {
+    type: DataTypes.ENUM('read_only', 'management', 'admin'),
+    allowNull: false,
+    defaultValue: 'read_only',
+  },
 }, {
   tableName: 'api_keys',
   timestamps: false,

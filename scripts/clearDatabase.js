@@ -1,8 +1,8 @@
 // src/scripts/clearDatabase.js
 
 const { sequelize } = require('../src/config/db');
-const logger = require('../src/utils/logger'); // Если у вас есть логгер
-require('../src/models'); // Импортируйте все модели, чтобы Sequelize знал о них
+const logger = require('../src/utils/logger'); // Импортируем логгер
+require('../src/models'); // Импортируем все модели через index.js
 require('dotenv').config();
 
 const clearDatabase = async () => {

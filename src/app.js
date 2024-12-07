@@ -10,7 +10,9 @@ const models = require('./models'); // Импорт моделей и опред
 const { connectRabbitMQ } = require('./config/rabbitmq');
 const deviceRoutes = require('./routes/devices');
 const statisticsRoutes = require('./routes/statistics');
-const { authenticate, authenticateFromEnv } = require('./middlewares/authenticate');
+const authRoutes = require('./routes/auth');
+const keysRoutes = require('./routes/keys');
+const { authenticate} = require('./middlewares/authenticate');
 const errorHandler = require('./middlewares/errorHandler'); // Импорт обработчика ошибок
 const logger = require('./utils/logger'); // Импорт логгера
 require('dotenv').config();
@@ -42,13 +44,10 @@ app.get('/', (req, res) => {
 // Middleware для аутентификации API-ключа
 // Выберите один из следующих вариантов:
 
-// 1. Аутентификация через базу данных
+// Аутентификация через базу данных
 app.use(authenticate);
-
-// 2. Аутентификация через переменные окружения
-// app.use(authenticateFromEnv);
-
-// Маршруты API
+app.use('/api', keysRoutes);
+app.use('/api', authRoutes);
 app.use('/api/devices', deviceRoutes);
 app.use('/api/statistics', statisticsRoutes);
 

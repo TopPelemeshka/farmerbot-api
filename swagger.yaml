@@ -2,7 +2,16 @@ openapi: 3.0.0
 info:
   title: FarmerBot API
   version: 1.0.0
-  description: API для управления фермер-ботом
+  description: |
+    API для управления фермер-ботом.
+
+    **Авторизация по ролям:**
+    - `admin`: Полный доступ, включая добавление/удаление устройств, управление ключами и расписаниями.
+    - `management`: Может создавать, редактировать и удалять устройства, расписания, отправлять команды, но не управлять ключами.
+    - `read_only`: Только чтение (GET-запросы), может просматривать устройства, расписания и статистику.
+
+    Для всех запросов требуется заголовок `x-api-key` с действительным ключом.
+    Если роль ключа не подходит для запрашиваемого действия, будет возвращён `403 Forbidden`.
 servers:
   - url: http://localhost:3000
 security:
@@ -11,6 +20,9 @@ paths:
   /api/devices:
     get:
       summary: Получить все устройства
+      description: Доступно для ролей `admin`, `management`, `read_only`.
+      security:
+        - ApiKeyAuth: []
       responses:
         '200':
           description: Список устройств
@@ -20,8 +32,15 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/Device'
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав для данного действия
     post:
       summary: Создать новое устройство
+      description: Доступно для ролей `admin`, `management`.
+      security:
+        - ApiKeyAuth: []
       requestBody:
         required: true
         content:
@@ -37,9 +56,16 @@ paths:
                 $ref: '#/components/schemas/Device'
         '400':
           description: Ошибка валидации данных
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав для данного действия
   /api/devices/{id}:
     delete:
       summary: Удалить устройство
+      description: Доступно для ролей `admin`, `management`.
+      security:
+        - ApiKeyAuth: []
       parameters:
         - in: path
           name: id
@@ -50,11 +76,26 @@ paths:
       responses:
         '200':
           description: Устройство успешно удалено
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Устройство успешно удалено
         '404':
           description: Устройство не найдено
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав для данного действия
   /api/devices/{id}/activate:
     patch:
       summary: Активировать устройство
+      description: Доступно для ролей `admin`, `management`.
+      security:
+        - ApiKeyAuth: []
       parameters:
         - in: path
           name: id
@@ -71,9 +112,16 @@ paths:
                 $ref: '#/components/schemas/Device'
         '404':
           description: Устройство не найдено
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав для данного действия
   /api/devices/{id}/deactivate:
     patch:
       summary: Деактивировать устройство
+      description: Доступно для ролей `admin`, `management`.
+      security:
+        - ApiKeyAuth: []
       parameters:
         - in: path
           name: id
@@ -90,9 +138,16 @@ paths:
                 $ref: '#/components/schemas/Device'
         '404':
           description: Устройство не найдено
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав для данного действия
   /api/devices/{id}/commands:
     post:
       summary: Отправить команду устройству
+      description: Доступно для ролей `admin`, `management`.
+      security:
+        - ApiKeyAuth: []
       parameters:
         - in: path
           name: id
@@ -117,9 +172,16 @@ paths:
           description: Ошибка валидации данных
         '404':
           description: Устройство не найдено
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав для данного действия
   /api/devices/{id}/schedules:
     post:
       summary: Создать расписание для устройства
+      description: Доступно для ролей `admin`, `management`.
+      security:
+        - ApiKeyAuth: []
       parameters:
         - in: path
           name: id
@@ -142,8 +204,15 @@ paths:
                 $ref: '#/components/schemas/Schedule'
         '400':
           description: Ошибка валидации данных
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав для данного действия
     get:
       summary: Получить расписания устройства
+      description: Доступно для ролей `admin`, `management`, `read_only` (только чтение).
+      security:
+        - ApiKeyAuth: []
       parameters:
         - in: path
           name: id
@@ -162,9 +231,16 @@ paths:
                   $ref: '#/components/schemas/Schedule'
         '404':
           description: Устройство не найдено
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав для данного действия
   /api/devices/{id}/schedules/{scheduleId}:
     delete:
       summary: Удалить расписание
+      description: Доступно для ролей `admin`, `management`.
+      security:
+        - ApiKeyAuth: []
       parameters:
         - in: path
           name: id
@@ -181,11 +257,26 @@ paths:
       responses:
         '200':
           description: Расписание удалено
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Расписание удалено
         '404':
           description: Расписание или устройство не найдено
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав для данного действия
   /api/devices/{id}/operations:
     get:
       summary: Получить историю операций устройства
+      description: Доступно для ролей `admin`, `management`, `read_only` (только чтение).
+      security:
+        - ApiKeyAuth: []
       parameters:
         - in: path
           name: id
@@ -204,9 +295,16 @@ paths:
                   $ref: '#/components/schemas/OperationHistory'
         '404':
           description: Устройство не найдено
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав для данного действия
   /api/devices/{id}/sensor-data:
     get:
       summary: Получить данные с датчика
+      description: Доступно для ролей `admin`, `management`, `read_only` (только чтение).
+      security:
+        - ApiKeyAuth: []
       parameters:
         - in: path
           name: id
@@ -225,10 +323,18 @@ paths:
                   $ref: '#/components/schemas/SensorData'
         '404':
           description: Устройство не найдено или не является датчиком
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав для данного действия
   /api/statistics:
     get:
       summary: Получить статистику по сенсорам
-      description: Получение статистики по выбранному типу данных с группировкой по дню, часу или минуте за указанный интервал.
+      description: >
+        Получение статистики по выбранному типу данных с группировкой по дню, часу или минуте за указанный интервал.
+        Доступно для ролей `admin`, `management`, `read_only` (только чтение).
+      security:
+        - ApiKeyAuth: []
       parameters:
         - in: query
           name: type
@@ -271,6 +377,141 @@ paths:
           description: Некорректные параметры
         '404':
           description: Нет данных под указанные параметры
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав для данного действия
+  /api/keyinfo:
+    get:
+      summary: Получить информацию о текущем ключе
+      description: Доступно для всех аутентифицированных пользователей.
+      security:
+        - ApiKeyAuth: []
+      responses:
+        '200':
+          description: Информация о ключе
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  key:
+                    type: string
+                  role:
+                    type: string
+                    enum: [read_only, management, admin]
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав для данного действия
+  /api/keys:
+    get:
+      summary: Получить список всех ключей
+      description: Доступно только для `admin`.
+      security:
+        - ApiKeyAuth: []
+      responses:
+        '200':
+          description: Список ключей
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ApiKey'
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав для данного действия
+    post:
+      summary: Создать новый ключ
+      description: Доступно только для `admin`.
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewApiKey'
+      responses:
+        '201':
+          description: Ключ создан.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyCreateResponse'
+        '400':
+          description: Ошибка валидации данных
+        '409':
+          description: Ключ уже существует
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав для данного действия
+  /api/keys/{key}:
+    patch:
+      summary: Изменить роль существующего ключа
+      description: Доступно только для `admin`.
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - in: path
+          name: key
+          schema:
+            type: string
+          required: true
+          description: Ключ доступа, который нужно изменить
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateApiKeyRole'
+      responses:
+        '200':
+          description: Роль ключа обновлена.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyUpdateResponse'
+        '400':
+          description: Ошибка валидации данных
+        '404':
+          description: Ключ не найден
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав для данного действия
+    delete:
+      summary: Удалить существующий ключ
+      description: Доступно только для `admin`.
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - in: path
+          name: key
+          schema:
+            type: string
+          required: true
+          description: Удаляемый ключ
+      responses:
+        '200':
+          description: Ключ удалён
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Ключ удалён.
+        '404':
+          description: Ключ не найден
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав для данного действия
 components:
   securitySchemes:
     ApiKeyAuth:
@@ -508,3 +749,50 @@ components:
           format: date-time
         value:
           type: number
+    ApiKey:
+      type: object
+      properties:
+        key:
+          type: string
+        description:
+          type: string
+        role:
+          type: string
+          enum: [read_only, management, admin]
+    NewApiKey:
+      type: object
+      required:
+        - key
+        - role
+      properties:
+        key:
+          type: string
+        description:
+          type: string
+        role:
+          type: string
+          enum: [read_only, management, admin]
+    ApiKeyCreateResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: Ключ создан.
+        apiKey:
+          $ref: '#/components/schemas/ApiKey'
+    UpdateApiKeyRole:
+      type: object
+      required:
+        - role
+      properties:
+        role:
+          type: string
+          enum: [read_only, management, admin]
+    ApiKeyUpdateResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: Роль ключа обновлена.
+        apiKey:
+          $ref: '#/components/schemas/ApiKey'
