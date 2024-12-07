@@ -37,6 +37,21 @@ paths:
                 $ref: '#/components/schemas/Device'
         '400':
           description: Ошибка валидации данных
+  /api/devices/{id}:
+    delete:
+      summary: Удалить устройство
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+          description: ID устройства
+      responses:
+        '200':
+          description: Устройство успешно удалено
+        '404':
+          description: Устройство не найдено
   /api/devices/{id}/activate:
     patch:
       summary: Активировать устройство
@@ -210,6 +225,52 @@ paths:
                   $ref: '#/components/schemas/SensorData'
         '404':
           description: Устройство не найдено или не является датчиком
+  /api/statistics:
+    get:
+      summary: Получить статистику по сенсорам
+      description: Получение статистики по выбранному типу данных с группировкой по дню, часу или минуте за указанный интервал.
+      parameters:
+        - in: query
+          name: type
+          schema:
+            type: string
+            enum: [temperature, humidity, co2, light_intensity, soil_moisture, soil_ph, pressure, oxygen, uv_index]
+          required: true
+          description: Тип данных для сбора статистики
+        - in: query
+          name: group_by
+          schema:
+            type: string
+            enum: [minute, hour, day]
+          required: true
+          description: Интервал группировки данных
+        - in: query
+          name: start_date
+          schema:
+            type: string
+            format: date-time
+          required: true
+          description: Начальная дата (ISO8601)
+        - in: query
+          name: end_date
+          schema:
+            type: string
+            format: date-time
+          required: true
+          description: Конечная дата (ISO8601)
+      responses:
+        '200':
+          description: Массив статистики по сенсорам
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SensorStatistics'
+        '400':
+          description: Некорректные параметры
+        '404':
+          description: Нет данных под указанные параметры
 components:
   securitySchemes:
     ApiKeyAuth:
@@ -227,8 +288,6 @@ components:
           enum: [sensor, camera, lamp, irrigation, ventilation, manipulator]
         name:
           type: string
-        status:
-          type: string
         location:
           type: string
         module:
@@ -241,8 +300,10 @@ components:
           type: number
         createdAt:
           type: string
+          format: date-time
         updatedAt:
           type: string
+          format: date-time
     NewDevice:
       type: object
       required:
@@ -292,8 +353,15 @@ components:
           type: string
         parameters:
           type: object
-        timestamp:
+        status:
           type: string
+          enum: [queued, executed, failed]
+        created_at:
+          type: string
+          format: date-time
+        executed_at:
+          type: string
+          format: date-time
     Schedule:
       type: object
       properties:
@@ -318,8 +386,10 @@ components:
           type: number
         createdAt:
           type: string
+          format: date-time
         updatedAt:
           type: string
+          format: date-time
     NewSchedule:
       type: object
       required:
@@ -348,7 +418,7 @@ components:
       properties:
         range:
           type: string
-          description: Временной диапазон в формате HH:MM-HH:MM
+          description: Временной диапазон (HH:MM-HH:MM)
         power:
           type: number
           description: Мощность в процентах
@@ -363,7 +433,7 @@ components:
           description: Время в формате HH:MM
         volume:
           type: number
-          description: Объём воды в миллилитрах
+          description: Объём воды (мл)
     SensorData:
       type: object
       properties:
@@ -391,6 +461,7 @@ components:
           type: number
         timestamp:
           type: string
+          format: date-time
     OperationHistory:
       type: object
       properties:
@@ -400,10 +471,40 @@ components:
           type: string
         operation_type:
           type: string
-          enum: [irrigation, ventilation, lighting, sensor]
+          enum: [irrigation, ventilation, lamps, sensor]
         parameters:
           type: object
         success:
           type: boolean
         timestamp:
           type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    SensorStatistics:
+      type: object
+      properties:
+        device_id:
+          type: string
+        name:
+          type: string
+          description: Название сенсора
+        location:
+          type: string
+          description: Расположение сенсора
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/GroupedDataPoint'
+    GroupedDataPoint:
+      type: object
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+        value:
+          type: number

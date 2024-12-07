@@ -9,6 +9,7 @@ const { connectDB, sequelize } = require('./config/db');
 const models = require('./models'); // Импорт моделей и определение ассоциаций
 const { connectRabbitMQ } = require('./config/rabbitmq');
 const deviceRoutes = require('./routes/devices');
+const statisticsRoutes = require('./routes/statistics');
 const { authenticate, authenticateFromEnv } = require('./middlewares/authenticate');
 const errorHandler = require('./middlewares/errorHandler'); // Импорт обработчика ошибок
 const logger = require('./utils/logger'); // Импорт логгера
@@ -35,7 +36,7 @@ app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument));
 
 // Главная страница
 app.get('/', (req, res) => {
-  res.send('Фермер-Бот API работает! Посетите /api-docs для документации.');
+  res.send('FarmerBot API работает! Посетите /api-docs для документации.');
 });
 
 // Middleware для аутентификации API-ключа
@@ -49,6 +50,7 @@ app.use(authenticate);
 
 // Маршруты API
 app.use('/api/devices', deviceRoutes);
+app.use('/api/statistics', statisticsRoutes);
 
 // Централизованный обработчик ошибок (должен быть подключён после всех маршрутов)
 app.use(errorHandler);
