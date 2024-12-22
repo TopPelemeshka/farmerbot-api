@@ -2,10 +2,12 @@
 
 const Device = require('../models/device');
 const Command = require('../models/command');
+const Schedule = require('../models/schedule'); // <-- обязательно подключаем
 const { sendCommand } = require('../producers/sendCommand');
 const { v4: uuidv4 } = require('uuid');
 const commandsConfig = require('../config/commands');
 const logger = require('../utils/logger'); // Импортируем логгер
+const loadAllowedModules = require('../utils/loadModules');
 
 /**
  * Получение всех устройств
@@ -51,6 +53,14 @@ const deleteDevice = async (req, res) => {
       return res.status(404).json({ message: 'Устройство не найдено.' });
     }
 
+    // Явно удаляем связанные расписания (подстраховка, если каскад не сработал)
+    const schedules = await Schedule.findAll({ where: { device_id: id } });
+    if (schedules.length > 0) {
+      await Schedule.destroy({ where: { device_id: id } });
+      logger.info(`Удалено ${schedules.length} расписаний, связанных с устройством ID=${id}`);
+    }
+
+    // Удаляем само устройство
     await device.destroy();
     logger.info(`Устройство удалено: ID=${id}`);
     res.status(200).json({ message: 'Устройство успешно удалено.' });
@@ -79,7 +89,9 @@ const sendDeviceCommand = async (req, res) => {
     const allowedCommands = commandsConfig[device.type]?.commands || [];
     if (!allowedCommands.includes(command_type)) {
       logger.warn(`Недопустимая команда "${command_type}" для устройства типа "${device.type}" (ID=${id})`);
-      return res.status(400).json({ message: `Команда "${command_type}" недопустима для устройства типа "${device.type}".` });
+      return res.status(400).json({
+        message: `Команда "${command_type}" недопустима для устройства типа "${device.type}".`
+      });
     }
 
     // Создание записи команды в базе данных
@@ -166,6 +178,21 @@ const deactivateDevice = async (req, res) => {
   }
 };
 
+/**
+ * Получение словаря доступных модулей для каждого типа устройства.
+ */
+const getModules = async (req, res) => {
+  try {
+    // Используем готовую утилиту загрузки
+    const modulesMap = loadAllowedModules(); // { sensor: ['moduleA','moduleB'], camera: [...], ... }
+    logger.info('Возвращаем список доступных модулей.');
+    res.json(modulesMap);
+  } catch (error) {
+    logger.error(`Ошибка при получении списка модулей: ${error.message}`);
+    res.status(500).json({ message: 'Внутренняя ошибка сервера.' });
+  }
+};
+
 module.exports = {
   getAllDevices,
   createDevice,
@@ -173,4 +200,5 @@ module.exports = {
   sendDeviceCommand,
   activateDevice,
   deactivateDevice,
+  getModules,
 };

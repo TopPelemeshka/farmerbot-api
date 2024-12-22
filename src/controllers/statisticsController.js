@@ -76,13 +76,16 @@ const getStatistics = async (req, res) => {
       });
     }
 
-    if (results.length === 0 || results.every(device => device.data.length === 0)) {
+    // Фильтруем устройства без данных
+    const devicesWithData = results.filter(device => device.data.length > 0);
+
+    if (devicesWithData.length === 0) {
       logger.warn('Нет данных по указанным параметрам.');
-      return res.status(404).json({ message: 'Нет данных по указанным параметрам.' });
+      return res.json({ message: 'Нет данных по указанным параметрам.', data: [] });
     }
 
-    logger.info(`Статистика успешно получена. Количество устройств с данными: ${results.length}`);
-    res.json(results);
+    logger.info(`Статистика успешно получена. Количество устройств с данными: ${devicesWithData.length}`);
+    res.json(devicesWithData);
   } catch (error) {
     logger.error(`Ошибка при получении статистики: ${error.message}`);
     res.status(500).json({ message: 'Внутренняя ошибка сервера.' });

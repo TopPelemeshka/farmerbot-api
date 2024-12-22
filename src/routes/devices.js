@@ -30,7 +30,7 @@ router.post('/',
     body('name').isString().notEmpty(),
     body('location').isString().notEmpty(),
     body('port').isInt({ min: 1, max: 65535 }).withMessage('Порт должен быть числом от 1 до 65535.'),
-    body('performance').optional().isFloat({ gt: 0 }).withMessage('Производительность должна быть положительным числом.'),
+    body('performance').optional({ nullable: true }).isFloat({ gt: 0 }).withMessage('Производительность должна быть положительным числом.'),
     body('performance').custom((value, { req }) => {
       const deviceType = req.body.type;
       const typesRequiringPerformance = ['irrigation', 'lamp', 'ventilation'];
@@ -130,8 +130,8 @@ router.post('/:id/schedules',
   authorize(['admin', 'management']), // Только admin и management могут управлять расписаниями
   [
     validateUUID('id'),
-    body('schedule_type').isIn(['interval', 'range', 'custom_times', 'periodic']).withMessage('Недопустимый тип расписания.'),
-    body('interval').optional().isInt({ gt: 0 }).withMessage('Интервал должен быть положительным целым числом.'),
+    body('schedule_type').isIn(['interval', 'range', 'custom_times', 'periodic', 'sensor_periodic']).withMessage('Недопустимый тип расписания.'),
+    body('interval').optional().isInt({ gt: 0 }).withMessage('Интервал должен быть положительным целым числом (для sensor_periodic это секунды, для periodic — минуты).'),
     body('time_ranges').optional().isArray().withMessage('time_ranges должен быть массивом.'),
     body('time_ranges.*.range').matches(/^\d{2}:\d{2}-\d{2}:\d{2}$/).withMessage('range должен быть в формате "HH:MM-HH:MM".'),
     body('time_ranges.*.power').isFloat({ min: 0, max: 100 }).withMessage('power должен быть числом от 0 до 100.'),
@@ -179,6 +179,12 @@ router.delete('/:id/schedules/:scheduleId',
     next();
   },
   scheduleController.deleteSchedule
+);
+
+router.get(
+  '/modules',
+  authorize(['admin', 'management', 'read_only']), // Или оставьте пусто, если нужно, чтобы все могли
+  deviceController.getModules
 );
 
 module.exports = router;

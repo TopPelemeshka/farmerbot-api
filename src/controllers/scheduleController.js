@@ -10,7 +10,13 @@ const logger = require('../utils/logger'); // Импортируем логге�
 const createSchedule = async (req, res) => {
   try {
     const { id } = req.params; // ID устройства
-    const { schedule_type, interval, time_ranges, custom_times, volume } = req.body;
+    const {
+      schedule_type,
+      interval,
+      time_ranges,
+      custom_times,
+      volume,
+    } = req.body;
 
     // Проверка существования устройства
     const device = await Device.findByPk(id);
@@ -19,27 +25,56 @@ const createSchedule = async (req, res) => {
       return res.status(404).json({ message: 'Устройство не найдено.' });
     }
 
-    // Дополнительная валидация в контроллере (если требуется)
-    // Например, проверка наличия обязательных полей в зависимости от типа расписания
-    if (schedule_type === 'periodic') {
-      if (!interval || !volume) {
-        logger.warn(`Недостаточно данных для создания периодического расписания для устройства ID=${id}`);
-        return res.status(400).json({ message: 'Для периодического расписания необходимо указать "interval" и "volume".' });
+    // Если это сенсор, разрешаем только sensor_periodic
+    if (device.type === 'sensor') {
+      if (schedule_type !== 'sensor_periodic') {
+        logger.warn(`Неверный тип расписания для сенсора ID=${id}: ${schedule_type}`);
+        return res.status(400).json({
+          message: 'Для сенсора допускается только тип расписания "sensor_periodic".'
+        });
       }
-    } else if (schedule_type === 'custom_times') {
-      if (!Array.isArray(custom_times) || custom_times.length === 0) {
-        logger.warn(`Недостаточно данных для создания расписания с кастомными временами для устройства ID=${id}`);
-        return res.status(400).json({ message: 'Поле "custom_times" должно быть непустым массивом.' });
+
+      // Проверяем наличие interval (в секундах)
+      if (!interval || typeof interval !== 'number' || interval <= 0) {
+        logger.warn(`Недостаточно данных для создания sensor_periodic расписания для сенсора ID=${id}`);
+        return res.status(400).json({
+          message: 'Для "sensor_periodic" необходимо указать положительный "interval" (в секундах).'
+        });
       }
-      for (const ct of custom_times) {
-        if (!ct.time || ct.volume === undefined) {
-          logger.warn(`Некорректные данные в "custom_times" для устройства ID=${id}`);
-          return res.status(400).json({ message: 'Каждый элемент "custom_times" должен содержать "time" и "volume".' });
+
+      // volume здесь не нужен, поэтому не проверяем.
+
+    } else {
+      // Для НЕ-сенсоров логика остаётся прежней
+      if (schedule_type === 'periodic') {
+        // Старое поведение: нужен interval (в минутах) и volume
+        if (!interval || !volume) {
+          logger.warn(`Недостаточно данных для создания периодического расписания для устройства ID=${id}`);
+          return res.status(400).json({
+            message: 'Для "periodic" необходимо указать "interval" (в минутах) и "volume".'
+          });
+        }
+      } else if (schedule_type === 'custom_times') {
+        if (!Array.isArray(custom_times) || custom_times.length === 0) {
+          logger.warn(`Недостаточно данных для создания расписания с кастомными временами для устройства ID=${id}`);
+          return res.status(400).json({
+            message: 'Поле "custom_times" должно быть непустым массивом.'
+          });
+        }
+        for (const ct of custom_times) {
+          if (!ct.time || ct.volume === undefined) {
+            logger.warn(`Некорректные данные в "custom_times" для устройства ID=${id}`);
+            return res.status(400).json({
+              message: 'Каждый элемент "custom_times" должен содержать "time" и "volume".'
+            });
+          }
         }
       }
+      // Для "interval" или "range" и т.д. — как было раньше,
+      // если есть какая-то дополнительная проверка, оставьте её.
     }
 
-    // Создание записи расписания в базе данных
+    // Создаём запись расписания в базе данных
     const schedule = await Schedule.create({
       device_id: id,
       schedule_type,

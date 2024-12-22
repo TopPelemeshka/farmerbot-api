@@ -1,5 +1,4 @@
 // src/models/schedule.js
-
 const { DataTypes } = require('sequelize');
 const { sequelize } = require('../config/db'); // Убедитесь, что путь корректный
 
@@ -19,12 +18,15 @@ const Schedule = sequelize.define('Schedule', {
     onUpdate: 'CASCADE',
     onDelete: 'CASCADE',
   },
+  // Добавляем новый тип sensor_periodic
   schedule_type: {
-    type: DataTypes.ENUM('interval', 'range', 'custom_times', 'periodic'),
+    type: DataTypes.ENUM('interval', 'range', 'custom_times', 'periodic', 'sensor_periodic'),
     allowNull: false,
   },
+  // Для других типов устройств поле interval будем считать за минуты,
+  // а для sensor_periodic — за секунды.
   interval: {
-    type: DataTypes.INTEGER, // В минутах
+    type: DataTypes.INTEGER, // число (минуты или секунды в зависимости от типа расписания)
     allowNull: true,
   },
   time_ranges: {
@@ -36,9 +38,11 @@ const Schedule = sequelize.define('Schedule', {
     allowNull: true,
   },
   volume: {
-    type: DataTypes.FLOAT, // Объём воды в мл
+    type: DataTypes.FLOAT, // Объём воды в мл (для устройств, где это нужно)
     allowNull: true,
   },
+}, {
+  tableName: 'schedules',
 });
 
 module.exports = Schedule;

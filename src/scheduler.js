@@ -4,7 +4,9 @@ const cron = require('node-cron');
 const Schedule = require('./models/schedule');
 const Device = require('./models/device');
 const { sendCommand } = require('./producers/sendCommand');
-const logger = require('./utils/logger'); // Импортируем логгер
+const OperationHistory = require('./models/operationHistory');
+const logger = require('./utils/logger');
+const commandsConfig = require('./config/commands'); // Убедитесь, что импортировано
 
 // Функция для запуска планировщика
 const startScheduler = async () => {
@@ -31,6 +33,81 @@ const startScheduler = async () => {
     }
   });
 
+
+  cron.schedule('*/5 * * * * *', async () => { // Каждые 5 секунд для сенсоров, вместо стандартной 1 минуты
+    logger.info('sensor_periodic cron task triggered.');
+    try {
+      const schedules = await Schedule.findAll({
+        where: { schedule_type: 'sensor_periodic' },
+      });
+
+      logger.info(`Найдено ${schedules.length} расписаний типа 'sensor_periodic'.`);
+
+      const now = new Date();
+
+      for (const schedule of schedules) {
+        const device = await Device.findByPk(schedule.device_id);
+        if (!device) {
+          logger.warn(`Устройство с ID=${schedule.device_id} не найдено.`);
+          continue;
+        }
+        if (!device.is_active) {
+          logger.warn(`Устройство с ID=${device.id} не активно.`);
+          continue;
+        }
+        if (device.type !== 'sensor') {
+          logger.warn(`Устройство с ID=${device.id} не является сенсором.`);
+          continue;
+        }
+
+        const intervalInSeconds = schedule.interval;
+        if (!intervalInSeconds || intervalInSeconds <= 0) {
+          logger.warn(`Некорректный интервал для расписания ID=${schedule.id}.`);
+          continue;
+        }
+
+        // Получение последней успешной операции сбора данных
+        const lastSensorOperation = await OperationHistory.findOne({
+          where: {
+            device_id: device.id,
+            operation_type: 'sensor',
+            success: true,
+          },
+          order: [['timestamp', 'DESC']],
+        });
+
+        let lastTime = lastSensorOperation ? lastSensorOperation.timestamp : null;
+
+        if (!lastTime) {
+          logger.info(`Отправка команды 'getData' для устройства ID=${device.id}, т.к. нет предыдущих операций.`);
+          await sendCommand({
+            device_id: device.id,
+            command_type: 'getData',
+            parameters: {},
+          });
+          logger.info(`Команда 'getData' отправлена для устройства ID=${device.id}`);
+        } else {
+          const diffMs = now.getTime() - lastTime.getTime();
+          const diffSec = diffMs / 1000;
+          logger.info(`Интервал для устройства ID=${device.id}: прошло ${diffSec.toFixed(2)} секунд.`);
+          if (diffSec >= intervalInSeconds) {
+            logger.info(`Отправка команды 'getData' для устройства ID=${device.id}, интервал прошёл.`);
+            await sendCommand({
+              device_id: device.id,
+              command_type: 'getData',
+              parameters: {},
+            });
+            logger.info(`Команда 'getData' отправлена для устройства ID=${device.id}`);
+          } else {
+            logger.info(`Интервал для устройства ID=${device.id} ещё не прошёл (${diffSec.toFixed(2)} < ${intervalInSeconds}).`);
+          }
+        }
+      }
+    } catch (error) {
+      logger.error(`Ошибка в sensor_periodic cron task: ${error.message}`);
+    }
+  });
+  
   // Планировщик для временных диапазонов (лампы, вентиляция, полив)
   cron.schedule('* * * * *', async () => {
   // Планировщик для временных диапазонов

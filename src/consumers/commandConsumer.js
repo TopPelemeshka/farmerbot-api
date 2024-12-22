@@ -107,7 +107,7 @@ const startCommandConsumer = async () => {
 
 const handleSensorCommand = async (device, command) => {
   const moduleName = device.module;
-  const sensorModule = require(`../modules/sensors/${moduleName}`);
+  const sensorModule = require(`../modules/sensor/${moduleName}`);
 
   if (!sensorModule || typeof sensorModule.getData !== 'function') {
     throw new Error(`Модуль сенсора "${moduleName}" не поддерживается или отсутствует функция getData.`);
@@ -183,7 +183,7 @@ const handleSensorCommand = async (device, command) => {
 const handleCameraCommand = async (device, command) => {
   // Пример: получение фото
   const moduleName = device.module;
-  const cameraModule = require(`../modules/cameras/${moduleName}`);
+  const cameraModule = require(`../modules/camera/${moduleName}`);
 
   if (!cameraModule || typeof cameraModule.getPhoto !== 'function') {
     throw new Error(`Модуль камеры "${moduleName}" не поддерживается или отсутствует функция getPhoto.`);
@@ -196,7 +196,7 @@ const handleCameraCommand = async (device, command) => {
 
 const handleLampCommand = async (device, command) => {
   const moduleName = device.module;
-  const lampModule = require(`../modules/lamps/${moduleName}`);
+  const lampModule = require(`../modules/lamp/${moduleName}`);
 
   if (!lampModule) {
     throw new Error(`Модуль лампы "${moduleName}" не поддерживается.`);
