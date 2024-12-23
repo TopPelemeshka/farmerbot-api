@@ -60,6 +60,7 @@ paths:
           description: Недействительный или отсутствующий API-ключ
         '403':
           description: Недостаточно прав для данного действия
+
   /api/devices/{id}:
     delete:
       summary: Удалить устройство
@@ -83,13 +84,14 @@ paths:
                 properties:
                   message:
                     type: string
-                    example: Устройство успешно удалено
+                    example: Устройство успешно удалено.
         '404':
           description: Устройство не найдено
         '401':
           description: Недействительный или отсутствующий API-ключ
         '403':
           description: Недостаточно прав для данного действия
+
   /api/devices/{id}/activate:
     patch:
       summary: Активировать устройство
@@ -116,6 +118,7 @@ paths:
           description: Недействительный или отсутствующий API-ключ
         '403':
           description: Недостаточно прав для данного действия
+
   /api/devices/{id}/deactivate:
     patch:
       summary: Деактивировать устройство
@@ -142,6 +145,7 @@ paths:
           description: Недействительный или отсутствующий API-ключ
         '403':
           description: Недостаточно прав для данного действия
+
   /api/devices/{id}/commands:
     post:
       summary: Отправить команду устройству
@@ -176,6 +180,7 @@ paths:
           description: Недействительный или отсутствующий API-ключ
         '403':
           description: Недостаточно прав для данного действия
+
   /api/devices/{id}/schedules:
     post:
       summary: Создать расписание для устройства
@@ -235,6 +240,7 @@ paths:
           description: Недействительный или отсутствующий API-ключ
         '403':
           description: Недостаточно прав для данного действия
+
   /api/devices/{id}/schedules/{scheduleId}:
     delete:
       summary: Удалить расписание
@@ -271,62 +277,29 @@ paths:
           description: Недействительный или отсутствующий API-ключ
         '403':
           description: Недостаточно прав для данного действия
-  /api/devices/{id}/operations:
+
+  /api/devices/modules:
     get:
-      summary: Получить историю операций устройства
-      description: Доступно для ролей `admin`, `management`, `read_only` (только чтение).
+      summary: Получить список доступных модулей для каждого типа устройства
+      description: Доступно для ролей `admin`, `management`, `read_only`.
       security:
         - ApiKeyAuth: []
-      parameters:
-        - in: path
-          name: id
-          schema:
-            type: string
-          required: true
-          description: ID устройства
       responses:
         '200':
-          description: Список операций
+          description: Список доступных модулей по типам
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/OperationHistory'
-        '404':
-          description: Устройство не найдено
+                type: object
+                additionalProperties:
+                  type: array
+                  items:
+                    type: string
         '401':
           description: Недействительный или отсутствующий API-ключ
         '403':
           description: Недостаточно прав для данного действия
-  /api/devices/{id}/sensor-data:
-    get:
-      summary: Получить данные с датчика
-      description: Доступно для ролей `admin`, `management`, `read_only` (только чтение).
-      security:
-        - ApiKeyAuth: []
-      parameters:
-        - in: path
-          name: id
-          schema:
-            type: string
-          required: true
-          description: ID устройства (датчика)
-      responses:
-        '200':
-          description: Список данных с датчика
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/SensorData'
-        '404':
-          description: Устройство не найдено или не является датчиком
-        '401':
-          description: Недействительный или отсутствующий API-ключ
-        '403':
-          description: Недостаточно прав для данного действия
+
   /api/statistics:
     get:
       summary: Получить статистику по сенсорам
@@ -381,6 +354,7 @@ paths:
           description: Недействительный или отсутствующий API-ключ
         '403':
           description: Недостаточно прав для данного действия
+
   /api/keyinfo:
     get:
       summary: Получить информацию о текущем ключе
@@ -395,6 +369,8 @@ paths:
               schema:
                 type: object
                 properties:
+                  valid:
+                    type: boolean
                   key:
                     type: string
                   role:
@@ -404,6 +380,7 @@ paths:
           description: Недействительный или отсутствующий API-ключ
         '403':
           description: Недостаточно прав для данного действия
+
   /api/keys:
     get:
       summary: Получить список всех ключей
@@ -449,6 +426,7 @@ paths:
           description: Недействительный или отсутствующий API-ключ
         '403':
           description: Недостаточно прав для данного действия
+
   /api/keys/{key}:
     patch:
       summary: Изменить роль существующего ключа
@@ -512,12 +490,14 @@ paths:
           description: Недействительный или отсутствующий API-ключ
         '403':
           description: Недостаточно прав для данного действия
+
 components:
   securitySchemes:
     ApiKeyAuth:
       type: apiKey
       in: header
       name: x-api-key
+
   schemas:
     Device:
       type: object
@@ -545,6 +525,7 @@ components:
         updatedAt:
           type: string
           format: date-time
+
     NewDevice:
       type: object
       required:
@@ -567,6 +548,7 @@ components:
           type: integer
         performance:
           type: number
+
     Command:
       type: object
       required:
@@ -576,6 +558,7 @@ components:
           type: string
         parameters:
           type: object
+
     CommandResponse:
       type: object
       properties:
@@ -583,6 +566,7 @@ components:
           type: string
         command:
           $ref: '#/components/schemas/CommandDetails'
+
     CommandDetails:
       type: object
       properties:
@@ -603,6 +587,7 @@ components:
         executed_at:
           type: string
           format: date-time
+
     Schedule:
       type: object
       properties:
@@ -612,7 +597,7 @@ components:
           type: string
         schedule_type:
           type: string
-          enum: [interval, range, custom_times, periodic]
+          enum: [interval, range, custom_times, periodic, sensor_periodic]
         interval:
           type: integer
         time_ranges:
@@ -631,6 +616,7 @@ components:
         updatedAt:
           type: string
           format: date-time
+
     NewSchedule:
       type: object
       required:
@@ -638,7 +624,7 @@ components:
       properties:
         schedule_type:
           type: string
-          enum: [interval, range, custom_times, periodic]
+          enum: [interval, range, custom_times, periodic, sensor_periodic]
         interval:
           type: integer
         time_ranges:
@@ -651,6 +637,7 @@ components:
             $ref: '#/components/schemas/CustomTime'
         volume:
           type: number
+
     TimeRange:
       type: object
       required:
@@ -663,6 +650,7 @@ components:
         power:
           type: number
           description: Мощность в процентах
+
     CustomTime:
       type: object
       required:
@@ -675,57 +663,7 @@ components:
         volume:
           type: number
           description: Объём воды (мл)
-    SensorData:
-      type: object
-      properties:
-        id:
-          type: string
-        device_id:
-          type: string
-        temperature:
-          type: number
-        humidity:
-          type: number
-        co2:
-          type: number
-        light_intensity:
-          type: number
-        soil_moisture:
-          type: number
-        soil_ph:
-          type: number
-        pressure:
-          type: number
-        oxygen:
-          type: number
-        uv_index:
-          type: number
-        timestamp:
-          type: string
-          format: date-time
-    OperationHistory:
-      type: object
-      properties:
-        id:
-          type: string
-        device_id:
-          type: string
-        operation_type:
-          type: string
-          enum: [irrigation, ventilation, lamps, sensor]
-        parameters:
-          type: object
-        success:
-          type: boolean
-        timestamp:
-          type: string
-          format: date-time
-        createdAt:
-          type: string
-          format: date-time
-        updatedAt:
-          type: string
-          format: date-time
+
     SensorStatistics:
       type: object
       properties:
@@ -741,6 +679,7 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/GroupedDataPoint'
+
     GroupedDataPoint:
       type: object
       properties:
@@ -749,6 +688,7 @@ components:
           format: date-time
         value:
           type: number
+
     ApiKey:
       type: object
       properties:
@@ -759,6 +699,7 @@ components:
         role:
           type: string
           enum: [read_only, management, admin]
+
     NewApiKey:
       type: object
       required:
@@ -772,6 +713,7 @@ components:
         role:
           type: string
           enum: [read_only, management, admin]
+
     ApiKeyCreateResponse:
       type: object
       properties:
@@ -780,6 +722,7 @@ components:
           example: Ключ создан.
         apiKey:
           $ref: '#/components/schemas/ApiKey'
+
     UpdateApiKeyRole:
       type: object
       required:
@@ -788,6 +731,7 @@ components:
         role:
           type: string
           enum: [read_only, management, admin]
+
     ApiKeyUpdateResponse:
       type: object
       properties:

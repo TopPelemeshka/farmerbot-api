@@ -221,6 +221,71 @@ describe('Schedules API', () => {
       }
     });
 
+
+    describe('Schedules API - sensor_periodic type', () => {
+      let sensorDeviceId;
+    
+      before(async () => {
+        // Создаём сенсорное устройство
+        const deviceData = {
+          type: 'sensor',
+          name: 'Periodic Sensor Test',
+          location: 'Test Location',
+          module: 'moduleA',
+          port: 9991,
+          performance: 100,
+        };
+    
+        const res = await axios.post(`${API_URL}/devices`, deviceData, getHeaders());
+        expect(res.status).to.equal(201);
+        sensorDeviceId = res.data.id;
+      });
+    
+      after(async () => {
+        // Удаляем устройство
+        await axios.delete(`${API_URL}/devices/${sensorDeviceId}`, getHeaders());
+      });
+    
+      it('should create sensor_periodic schedule with valid interval', async () => {
+        const scheduleData = {
+          schedule_type: 'sensor_periodic',
+          interval: 10, // раз в 10 секунд
+        };
+    
+        const response = await axios.post(
+          `${API_URL}/devices/${sensorDeviceId}/schedules`,
+          scheduleData,
+          getHeaders()
+        );
+    
+        expect(response.status).to.equal(201);
+        expect(response.data).to.have.property('message', 'Расписание создано.');
+        expect(response.data.schedule).to.have.property('schedule_type', 'sensor_periodic');
+        expect(response.data.schedule).to.have.property('interval', 10);
+      });
+    
+      it('should fail to create sensor_periodic schedule without interval', async () => {
+        const scheduleData = {
+          schedule_type: 'sensor_periodic',
+          // нет interval
+        };
+    
+        try {
+          await axios.post(
+            `${API_URL}/devices/${sensorDeviceId}/schedules`,
+            scheduleData,
+            getHeaders()
+          );
+          throw new Error('Request should have failed with 400');
+        } catch (error) {
+          expect(error.response.status).to.equal(400);
+          expect(error.response.data).to.have.property('message');
+          expect(error.response.data.message).to.match(/Для "sensor_periodic" необходимо указать положительный "interval"/);
+        }
+      });
+    });
+    
+
     it('should return 403 if schedule does not belong to the device', async () => {
       // Создание другого устройства
       const otherDeviceData = {
