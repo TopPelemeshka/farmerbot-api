@@ -4,6 +4,7 @@ const { getChannel } = require('../config/rabbitmq');
 const Device = require('../models/device');
 const Command = require('../models/command');
 const commandsConfig = require('../config/commands'); // Импортируем конфигурацию команд
+const interfacesConfig = require('../config/interfaces'); // Импортируем конфигурацию интерфейсов
 const SensorData = require('../models/sensorData'); // Не забудьте импортировать модель
 const OperationHistory = require('../models/operationHistory');
 const logger = require('../utils/logger'); // Импортируем логгер
@@ -46,13 +47,24 @@ const startCommandConsumer = async () => {
           }
 
           // Получение типа устройства и модуля
-          const { type, module } = device;
+          const { type, module, interface_type, interface_config, port } = device;
+
+          // Получение глобальной конфигурации интерфейса
+          const globalInterfaceConfig = interfacesConfig.getInterfaceGlobalConfig(interface_type);
 
           // Проверка допустимости команды
           const allowedCommands = commandsConfig[type]?.commands || [];
           if (!allowedCommands.includes(command.command_type)) {
             throw new Error(`Команда "${command.command_type}" недопустима для устройства типа "${type}".`);
           }
+
+          // Добавляем информацию об интерфейсе в команду
+          command.interface = {
+            type: interface_type,
+            config: interface_config || {},
+            global_config: globalInterfaceConfig,
+            port
+          };
 
           // Выполнение команды в зависимости от типа устройства и модуля
           switch (type) {
@@ -114,7 +126,8 @@ const handleSensorCommand = async (device, command) => {
   }
 
   try {
-    const data = await sensorModule.getData(device);
+    // Передаем в модуль информацию об устройстве и его интерфейсе
+    const data = await sensorModule.getData(device, command.interface);
     logger.info(`Данные с сенсора (ID: ${device.id}): ${JSON.stringify(data)}`);
 
     // Подготовка данных для сохранения
@@ -189,7 +202,8 @@ const handleCameraCommand = async (device, command) => {
     throw new Error(`Модуль камеры "${moduleName}" не поддерживается или отсутствует функция getPhoto.`);
   }
 
-  const photo = await cameraModule.getPhoto(device);
+  // Передаем в модуль информацию об устройстве и его интерфейсе
+  const photo = await cameraModule.getPhoto(device, command.interface);
   logger.info(`Фото с камеры (ID: ${device.id}): ${JSON.stringify(photo)}`);
   // Здесь можно сохранить фото или выполнить другие действия
 };
@@ -205,12 +219,14 @@ const handleLampCommand = async (device, command) => {
   switch (command.command_type) {
     case 'turnOn':
       const power = command.parameters && command.parameters.power ? command.parameters.power : 100;
-      await lampModule.turnOn(device, power);
-      logger.info(`Лампа ${device.id} включена с мощностью ${power}% на порту ${device.port}.`);
+      // Передаем в модуль информацию об устройстве и его интерфейсе
+      await lampModule.turnOn(device, power, command.interface);
+      logger.info(`Лампа ${device.id} включена с мощностью ${power}% через интерфейс ${device.interface_type}.`);
       break;
     case 'turnOff':
-      await lampModule.turnOff(device);
-      logger.info(`Лампа ${device.id} выключена на порту ${device.port}.`);
+      // Передаем в модуль информацию об устройстве и его интерфейсе
+      await lampModule.turnOff(device, command.interface);
+      logger.info(`Лампа ${device.id} выключена через интерфейс ${device.interface_type}.`);
       break;
     default:
       throw new Error(`Неизвестная команда для лампы: ${command.command_type}`);
@@ -236,16 +252,19 @@ const handleIrrigationCommand = async (device, command) => {
   try {
     switch (command.command_type) {
       case 'turnOn':
-        await irrigationModule.turnOn(device);
-        logger.info(`Ирригация ${device.id} включена на порту ${device.port}.`);
+        // Передаем в модуль информацию об устройстве и его интерфейсе
+        await irrigationModule.turnOn(device, command.interface);
+        logger.info(`Ирригация ${device.id} включена через интерфейс ${device.interface_type}.`);
         break;
       case 'turnOff':
-        await irrigationModule.turnOff(device);
-        logger.info(`Ирригация ${device.id} выключена на порту ${device.port}.`);
+        // Передаем в модуль информацию об устройстве и его интерфейсе
+        await irrigationModule.turnOff(device, command.interface);
+        logger.info(`Ирригация ${device.id} выключена через интерфейс ${device.interface_type}.`);
         break;
       case 'waterVolume':
-        await irrigationModule.waterVolume(device, command.parameters.volume);
-        logger.info(`Ирригация ${device.id} запущена с объёмом воды ${command.parameters.volume} мл.`);
+        // Передаем в модуль информацию об устройстве и его интерфейсе
+        await irrigationModule.waterVolume(device, command.parameters.volume, command.interface);
+        logger.info(`Ирригация ${device.id} запущена с объёмом воды ${command.parameters.volume} мл через интерфейс ${device.interface_type}.`);
         break;
       default:
         throw new Error(`Неизвестная команда для полива: ${command.command_type}`);
@@ -284,12 +303,14 @@ const handleVentilationCommand = async (device, command) => {
   switch (command.command_type) {
     case 'turnOn':
       const power = command.parameters && command.parameters.power ? command.parameters.power : 100;
-      await ventilationModule.turnOn(device, power);
-      logger.info(`Вентиляция ${device.id} включена с мощностью ${power}% на порту ${device.port}.`);
+      // Передаем в модуль информацию об устройстве и его интерфейсе
+      await ventilationModule.turnOn(device, power, command.interface);
+      logger.info(`Вентиляция ${device.id} включена с мощностью ${power}% через интерфейс ${device.interface_type}.`);
       break;
     case 'turnOff':
-      await ventilationModule.turnOff(device);
-      logger.info(`Вентиляция ${device.id} выключена на порту ${device.port}.`);
+      // Передаем в модуль информацию об устройстве и его интерфейсе
+      await ventilationModule.turnOff(device, command.interface);
+      logger.info(`Вентиляция ${device.id} выключена через интерфейс ${device.interface_type}.`);
       break;
     default:
       throw new Error(`Неизвестная команда для вентиляции: ${command.command_type}`);

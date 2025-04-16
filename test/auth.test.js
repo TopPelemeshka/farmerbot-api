@@ -58,6 +58,7 @@ describe('Authentication and Authorization', () => {
         location: 'Test',
         module: 'moduleA',
         port: 9999,
+        interface_type: 'USB', // Добавлено обязательное поле
         performance: 1000,
       };
 
@@ -92,6 +93,7 @@ describe('Authentication and Authorization', () => {
         location: 'Test',
         module: 'moduleA',
         port: 9998,
+        interface_type: 'USB', // Добавлено обязательное поле
         performance: 1000,
       };
 

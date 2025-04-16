@@ -28,6 +28,7 @@ describe('Devices API', () => {
       location: 'Test Location',
       module: 'moduleA',
       port: 1234,
+      interface_type: 'USB', // Добавлено обязательное поле
       performance: 1500,
     };
 

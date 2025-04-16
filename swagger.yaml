@@ -299,6 +299,55 @@ paths:
           description: Недействительный или отсутствующий API-ключ
         '403':
           description: Недостаточно прав для данного действия
+          
+  /api/devices/interfaces:
+    get:
+      summary: Получить список доступных интерфейсов подключения устройств
+      description: Доступно для ролей `admin`, `management`, `read_only`.
+      security:
+        - ApiKeyAuth: []
+      responses:
+        '200':
+          description: Список доступных интерфейсов подключения
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: object
+                  properties:
+                    description:
+                      type: string
+                      description: Описание интерфейса
+                    hasPort:
+                      type: boolean
+                      description: Требуется ли указание порта для этого интерфейса
+                    configFields:
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          name:
+                            type: string
+                            description: Имя поля конфигурации
+                          type:
+                            type: string
+                            description: Тип поля (string, number, object)
+                          description:
+                            type: string
+                            description: Описание поля
+                          required:
+                            type: boolean
+                            description: Обязательное ли поле
+                          default:
+                            description: Значение по умолчанию
+                          options:
+                            type: array
+                            description: Возможные значения для выбора (если применимо)
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав для данного действия
 
   /api/statistics:
     get:
@@ -517,6 +566,12 @@ components:
           type: boolean
         port:
           type: integer
+        interface_type:
+          type: string
+          enum: [USB, COM, RS485, GPIO, I2C, SPI, Bluetooth, WiFi, Other]
+        interface_config:
+          type: object
+          description: Конфигурация интерфейса подключения устройства
         performance:
           type: number
         createdAt:
@@ -533,7 +588,7 @@ components:
         - name
         - location
         - module
-        - port
+        - interface_type
       properties:
         type:
           type: string
@@ -546,6 +601,13 @@ components:
           type: string
         port:
           type: integer
+        interface_type:
+          type: string
+          enum: [USB, COM, RS485, GPIO, I2C, SPI, Bluetooth, WiFi, Other]
+          description: Тип интерфейса подключения устройства
+        interface_config:
+          type: object
+          description: Конфигурация интерфейса подключения устройства
         performance:
           type: number
 

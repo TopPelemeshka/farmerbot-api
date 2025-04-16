@@ -28,6 +28,7 @@ describe('GET /devices', () => {
       location: 'Test Location',
       module: 'moduleA',
       port: 5678,
+      interface_type: 'USB', // Добавлено обязательное поле
       performance: 2000,
     };
 

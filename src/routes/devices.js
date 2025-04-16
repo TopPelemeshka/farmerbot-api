@@ -8,6 +8,7 @@ const commandsConfig = require('../config/commands'); // Импортируем 
 const scheduleController = require('../controllers/scheduleController');
 const loadAllowedModules = require('../utils/loadModules'); // Импортируем утилиту загрузки модулей
 const authorize = require('../middlewares/authorize');
+const { interfacesConfig } = require('../config/interfaces'); // Импортируем конфигурацию интерфейсов
 
 // Валидатор для UUID
 const validateUUID = (paramName) => {
@@ -29,8 +30,17 @@ router.post('/',
     body('type').isIn(['sensor', 'camera', 'lamp', 'irrigation', 'manipulator', 'ventilation']),
     body('name').isString().notEmpty(),
     body('location').isString().notEmpty(),
-    body('port').isInt({ min: 1, max: 65535 }).withMessage('Порт должен быть числом от 1 до 65535.'),
-    body('performance').optional({ nullable: true }).isFloat({ gt: 0 }).withMessage('Производительность должна быть положительным числом.'),
+    // Порт теперь не обязателен, но если указан, должен быть в диапазоне
+    body('port').optional({ nullable: true }).isInt({ min: 0, max: 65535 })
+      .withMessage('Порт должен быть числом от 0 до 65535.'),
+    // Новое поле interface_type - опционально (по умолчанию 'USB')
+    body('interface_type').optional().isString()
+      .withMessage('Тип интерфейса должен быть строкой'),
+    // Новое поле interface_config - опциональное, но должно быть объектом
+    body('interface_config').optional().isObject()
+      .withMessage('Конфигурация интерфейса должна быть объектом JSON.'),
+    body('performance').optional({ nullable: true }).isFloat({ gt: 0 })
+      .withMessage('Производительность должна быть положительным числом.'),
     body('performance').custom((value, { req }) => {
       const deviceType = req.body.type;
       const typesRequiringPerformance = ['irrigation', 'lamp', 'ventilation'];
@@ -181,10 +191,18 @@ router.delete('/:id/schedules/:scheduleId',
   scheduleController.deleteSchedule
 );
 
+// Маршрут для получения списка доступных модулей
 router.get(
   '/modules',
   authorize(['admin', 'management', 'read_only']), // Или оставьте пусто, если нужно, чтобы все могли
   deviceController.getModules
+);
+
+// Новый маршрут: получение доступных интерфейсов подключения
+router.get(
+  '/interfaces',
+  authorize(['admin', 'management', 'read_only']), // Доступно для всех ролей
+  deviceController.getInterfaces
 );
 
 module.exports = router;

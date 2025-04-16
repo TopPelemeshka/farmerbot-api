@@ -2,8 +2,10 @@
 
 const { sequelize } = require('../src/config/db');
 const logger = require('../src/utils/logger'); // Импортируем логгер
-require('../src/models'); // Импортируем все модели через index.js
 require('dotenv').config();
+
+// Важно: импортируем модели перед синхронизацией
+const models = require('../src/models'); // Импортируем все модели через index.js
 
 const clearDatabase = async () => {
   try {

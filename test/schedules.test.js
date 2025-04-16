@@ -29,6 +29,7 @@ describe('Schedules API', () => {
       location: 'Test Location',
       module: 'moduleA',
       port: 2345,
+      interface_type: 'USB', // Добавлено обязательное поле
       performance: 1000,
     };
 
@@ -233,6 +234,7 @@ describe('Schedules API', () => {
           location: 'Test Location',
           module: 'moduleA',
           port: 9991,
+          interface_type: 'USB', // Добавлено обязательное поле
           performance: 100,
         };
     
@@ -294,6 +296,7 @@ describe('Schedules API', () => {
         location: 'Other Location',
         module: 'moduleA',
         port: 3456,
+        interface_type: 'USB', // Добавлено обязательное поле
         performance: 1200,
       };
 

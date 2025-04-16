@@ -34,13 +34,26 @@ const Device = sequelize.define('Device', {
     type: DataTypes.BOOLEAN,
     defaultValue: false,
   },
+  // Модифицированное поле port - теперь не обязательно
   port: {
     type: DataTypes.INTEGER,
-    allowNull: false,
+    allowNull: true,
     validate: {
       min: 0,
       max: 65535,
     },
+  },
+  // Новое поле - тип интерфейса подключения
+  interface_type: {
+    type: DataTypes.STRING(20), // Изменено на STRING вместо ENUM для совместимости
+    allowNull: false,
+    defaultValue: 'USB',
+  },
+  // Новое поле - конфигурация интерфейса
+  interface_config: {
+    type: DataTypes.JSONB,
+    allowNull: true,
+    defaultValue: {},
   },
   performance: {
     type: DataTypes.FLOAT,
@@ -67,8 +80,19 @@ const Device = sequelize.define('Device', {
       ) {
         throw new Error(`Поле "performance" обязательно для устройства типа "${device.type}".`);
       }
+      
+      // Проверяем наличие обязательного поля interface_type
+      if (!device.interface_type) {
+        throw new Error('Поле "interface_type" обязательно для заполнения.');
+      }
+      
+      // Проверка конфигурации RS485 (если указан этот тип интерфейса)
+      if (device.interface_type === 'RS485' && 
+          (!device.interface_config || !device.interface_config.device_address)) {
+        throw new Error('Для интерфейса RS485 обязательно указать адрес устройства в interface_config.device_address.');
+      }
     },
-},
+  },
 });
 
 module.exports = Device;

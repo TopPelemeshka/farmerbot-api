@@ -6,6 +6,7 @@ const Schedule = require('../models/schedule'); // <-- обязательно п
 const { sendCommand } = require('../producers/sendCommand');
 const { v4: uuidv4 } = require('uuid');
 const commandsConfig = require('../config/commands');
+const interfacesConfig = require('../config/interfaces'); // Импортируем конфигурацию интерфейсов
 const logger = require('../utils/logger'); // Импортируем логгер
 const loadAllowedModules = require('../utils/loadModules');
 
@@ -30,8 +31,36 @@ const getAllDevices = async (req, res) => {
  */
 const createDevice = async (req, res) => {
   try {
+    // Проверка конфигурации интерфейса
+    const { interface_type, interface_config } = req.body;
+    
+    // Установим значения по умолчанию, если они не указаны
+    if (!interface_type) {
+      req.body.interface_type = 'USB';
+    }
+    
+    if (!interface_config && req.body.interface_type !== 'USB') {
+      req.body.interface_config = {};
+    }
+    
+    // Валидация конфигурации интерфейса
+    if (interface_type && interfacesConfig.validateInterfaceConfig) {
+      const validationErrors = interfacesConfig.validateInterfaceConfig(
+        interface_type, 
+        interface_config || {}
+      );
+      
+      if (validationErrors.length > 0) {
+        return res.status(400).json({ 
+          message: 'Ошибка валидации конфигурации интерфейса', 
+          errors: validationErrors 
+        });
+      }
+    }
+    
+    // Создание устройства
     const device = await Device.create(req.body);
-    logger.info(`Добавлено новое устройство: ID=${device.id}, Name=${device.name}`);
+    logger.info(`Добавлено новое устройство: ID=${device.id}, Name=${device.name}, Interface=${device.interface_type}`);
     res.status(201).json(device);
   } catch (error) {
     logger.error(`Ошибка при создании устройства: ${error.message}`);
@@ -193,6 +222,20 @@ const getModules = async (req, res) => {
   }
 };
 
+/**
+ * Получение доступных интерфейсов подключения устройств
+ */
+const getInterfaces = async (req, res) => {
+  try {
+    const interfaces = interfacesConfig.getAvailableInterfaces();
+    logger.info('Возвращаем список доступных интерфейсов подключения.');
+    res.json(interfaces);
+  } catch (error) {
+    logger.error(`Ошибка при получении списка интерфейсов: ${error.message}`);
+    res.status(500).json({ message: 'Внутренняя ошибка сервера.' });
+  }
+};
+
 module.exports = {
   getAllDevices,
   createDevice,
@@ -201,4 +244,5 @@ module.exports = {
   activateDevice,
   deactivateDevice,
   getModules,
+  getInterfaces, // Добавляем новый метод
 };

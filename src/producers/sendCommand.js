@@ -4,6 +4,7 @@ const { getChannel } = require('../config/rabbitmq');
 const { v4: uuidv4 } = require('uuid');
 const logger = require('../utils/logger');
 const Device = require('../models/device');
+const { getInterfaceGlobalConfig } = require('../config/interfaces');
 
 const QUEUE_NAME = 'commands_queue';
 
@@ -21,10 +22,20 @@ const sendCommand = async (commandData) => {
       timestamp: commandData.timestamp || new Date().toISOString(),
     };
 
+    // Получение информации об устройстве
     const device = await Device.findByPk(command.device_id);
     if (device) {
+      // Добавляем информацию о параметрах устройства
       command.port = device.port;
       command.performance = device.performance;
+      
+      // Добавляем информацию об интерфейсе
+      command.interface_type = device.interface_type;
+      command.interface_config = device.interface_config || {};
+      
+      // Получаем глобальную конфигурацию для этого типа интерфейса
+      const globalConfig = getInterfaceGlobalConfig(device.interface_type);
+      command.interface_global_config = globalConfig;
     }
 
     const channel = getChannel();

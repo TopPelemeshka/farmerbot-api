@@ -31,6 +31,7 @@ describe('Sensor Data API', () => {
       location: 'Test Location A',
       module: 'moduleA',
       port: 8080,
+      interface_type: 'USB', // Добавлено обязательное поле
       performance: 1000,
     };
 
@@ -62,6 +63,7 @@ describe('Sensor Data API', () => {
       location: 'Test Location B',
       module: 'moduleB',
       port: 8081,
+      interface_type: 'USB', // Добавлено обязательное поле
       performance: 1000,
     };
 
