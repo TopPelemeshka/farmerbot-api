@@ -82,7 +82,7 @@ const interfacesConfig = {
       }
     ],
     globalConfig: {
-      adapter_port: '/dev/ttyAMA0', // По умолчанию для Raspberry Pi
+      adapter_port: 'COM14',
       baud_rate: 9600,
       parity: 'none',
       stop_bits: 1,

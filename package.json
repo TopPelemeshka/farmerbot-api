@@ -10,6 +10,8 @@
     "worker": "node src/worker.js",
     "create-keys": "node scripts/createApiKeys.js",
     "clear-db": "node scripts/clearDatabase.js",
+    "migrate-interfaces": "node scripts/migrateInterfaces.js",
+    "add-status-data": "node scripts/addStatusDataColumn.js",
     "dev": "concurrently \"npm run start\" \"npm run worker\"",
     "test": "mocha --timeout 10000 --exit \"test/**/*.test.js\""
   },

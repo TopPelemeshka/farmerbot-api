@@ -9,6 +9,7 @@ const scheduleController = require('../controllers/scheduleController');
 const loadAllowedModules = require('../utils/loadModules'); // Импортируем утилиту загрузки модулей
 const authorize = require('../middlewares/authorize');
 const { interfacesConfig } = require('../config/interfaces'); // Импортируем конфигурацию интерфейсов
+const deviceStatusController = require('../controllers/deviceStatusController');
 
 // Валидатор для UUID
 const validateUUID = (paramName) => {
@@ -203,6 +204,37 @@ router.get(
   '/interfaces',
   authorize(['admin', 'management', 'read_only']), // Доступно для всех ролей
   deviceController.getInterfaces
+);
+
+router.get('/:id/status',
+  authorize(['admin', 'management', 'read_only']), // Доступно для всех ролей
+  [
+    validateUUID('id'),
+  ],
+  async (req, res, next) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({ errors: errors.array() });
+    }
+    next();
+  },
+  deviceStatusController.getDeviceStatus
+);
+
+// Маршрут для получения истории операций устройства
+router.get('/:id/history',
+  authorize(['admin', 'management', 'read_only']), // Доступно для всех ролей
+  [
+    validateUUID('id'),
+  ],
+  async (req, res, next) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({ errors: errors.array() });
+    }
+    next();
+  },
+  deviceStatusController.getDeviceOperationHistory
 );
 
 module.exports = router;

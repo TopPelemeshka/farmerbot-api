@@ -2,22 +2,22 @@
 
 const commandsConfig = {
   sensor: {
-    commands: ['getData'],
+    commands: ['getData', 'getStatus'],
   },
   camera: {
-    commands: ['getPhoto'],
+    commands: ['getPhoto', 'getStatus'],
   },
   lamp: {
-    commands: ['turnOn', 'turnOff'],
+    commands: ['turnOn', 'turnOff', 'getStatus'],
   },
   irrigation: {
-    commands: ['turnOn', 'turnOff', 'waterVolume'],
+    commands: ['turnOn', 'turnOff', 'waterVolume', 'getStatus'],
   },
   ventilation: {
-    commands: ['turnOn', 'turnOff'],
+    commands: ['turnOn', 'turnOff', 'getStatus'],
   },
   manipulator: {
-    commands: [], // Пока не трогаем
+    commands: ['getStatus'], // Пока не трогаем
   },
 };
 

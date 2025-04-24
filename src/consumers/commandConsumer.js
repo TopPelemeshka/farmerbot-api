@@ -84,8 +84,7 @@ const startCommandConsumer = async () => {
               await handleVentilationCommand(device, command);
               break;
             case 'manipulator':
-              // Пока не трогаем
-              logger.info('Manipulator команды пока не обрабатываются.');
+              await handleManipulatorCommand(device, command);
               break;
             default:
               throw new Error(`Неизвестный тип устройства: ${type}`);
@@ -121,8 +120,62 @@ const handleSensorCommand = async (device, command) => {
   const moduleName = device.module;
   const sensorModule = require(`../modules/sensor/${moduleName}`);
 
+  if (command.command_type === 'getStatus') {
+    // Обрабатываем команду getStatus
+    try {
+      if (!sensorModule || typeof sensorModule.getStatus !== 'function') {
+        // Если метод не реализован, используем метод getData
+        if (!sensorModule || typeof sensorModule.getData !== 'function') {
+          throw new Error(`Модуль сенсора "${moduleName}" не поддерживает методы getStatus или getData.`);
+        }
+        
+        logger.info(`Метод getStatus не найден, используем getData для устройства ID=${device.id}`);
+        const data = await sensorModule.getData(device, command.interface);
+        logger.info(`Получены данные с сенсора (ID: ${device.id}): ${JSON.stringify(data)}`);
+        
+        // Сохранение успешной операции в истории с данными статуса
+        await OperationHistory.create({
+          device_id: device.id,
+          operation_type: 'sensor',
+          parameters: command.parameters,
+          status_data: data, // Сохраняем данные в status_data
+          success: true,
+        });
+      } else {
+        // Вызываем метод getStatus
+        const status = await sensorModule.getStatus(device, command.interface);
+        logger.info(`Получен статус сенсора (ID: ${device.id}): ${JSON.stringify(status)}`);
+        
+        // Сохранение успешной операции в истории
+        await OperationHistory.create({
+          device_id: device.id,
+          operation_type: 'sensor',
+          parameters: command.parameters,
+          status_data: status, // Сохраняем статус в отдельное поле
+          success: true,
+        });
+      }
+    } catch (error) {
+      logger.error(`Ошибка при получении статуса сенсора ${device.id}: ${error.message}`);
+      
+      // Сохранение неуспешной операции в истории
+      await OperationHistory.create({
+        device_id: device.id,
+        operation_type: 'sensor',
+        parameters: command.parameters,
+        status_data: { error: error.message },
+        success: false,
+      });
+      
+      throw error;
+    }
+    
+    return;
+  }
+
+  // Обработка стандартной команды getData
   if (!sensorModule || typeof sensorModule.getData !== 'function') {
-    throw new Error(`Модуль сенсора "${moduleName}" не поддерживается или отсутствует функция getData.`);
+    throw new Error(`Модуль сенсора "${moduleName}" не поддерживает или отсутствует функция getData.`);
   }
 
   try {
@@ -174,6 +227,7 @@ const handleSensorCommand = async (device, command) => {
       device_id: device.id,
       operation_type: 'sensor',
       parameters: command.parameters,
+      status_data: data, // Сохраняем данные в status_data
       success: true,
     });
 
@@ -186,6 +240,7 @@ const handleSensorCommand = async (device, command) => {
       device_id: device.id,
       operation_type: 'sensor',
       parameters: command.parameters,
+      status_data: { error: error.message },
       success: false,
     });
 
@@ -194,18 +249,116 @@ const handleSensorCommand = async (device, command) => {
 };
 
 const handleCameraCommand = async (device, command) => {
-  // Пример: получение фото
   const moduleName = device.module;
   const cameraModule = require(`../modules/camera/${moduleName}`);
 
+  if (command.command_type === 'getStatus') {
+    try {
+      // Проверяем наличие метода getStatus
+      if (!cameraModule || typeof cameraModule.getStatus !== 'function') {
+        logger.warn(`Метод getStatus не реализован в модуле камеры "${moduleName}". Используем проверку подключения.`);
+        
+        // Простая проверка доступности - пытаемся запросить фото, но не сохраняем результат
+        if (typeof cameraModule.getPhoto === 'function') {
+          try {
+            const photoInfo = await cameraModule.getPhoto(device, command.interface);
+            logger.info(`Камера ${device.id} доступна.`);
+            
+            // Сохранение успешной операции в истории
+            await OperationHistory.create({
+              device_id: device.id,
+              operation_type: 'camera',
+              parameters: command.parameters,
+              status_data: { 
+                is_active: true, 
+                last_photo: photoInfo 
+              },
+              success: true,
+            });
+          } catch (error) {
+            logger.error(`Камера ${device.id} недоступна: ${error.message}`);
+            
+            // Сохранение неуспешной операции в истории
+            await OperationHistory.create({
+              device_id: device.id,
+              operation_type: 'camera',
+              parameters: command.parameters,
+              status_data: { 
+                is_active: false, 
+                error: error.message 
+              },
+              success: false,
+            });
+            
+            throw error;
+          }
+        } else {
+          throw new Error(`Модуль камеры "${moduleName}" не поддерживает методы getStatus или getPhoto.`);
+        }
+      } else {
+        // Вызываем метод getStatus
+        const status = await cameraModule.getStatus(device, command.interface);
+        logger.info(`Получен статус камеры (ID: ${device.id}): ${JSON.stringify(status)}`);
+        
+        // Сохранение успешной операции в истории
+        await OperationHistory.create({
+          device_id: device.id,
+          operation_type: 'camera',
+          parameters: command.parameters,
+          status_data: status, // Сохраняем статус в отдельное поле
+          success: true,
+        });
+      }
+    } catch (error) {
+      logger.error(`Ошибка при получении статуса камеры ${device.id}: ${error.message}`);
+      
+      // Сохранение неуспешной операции в истории
+      await OperationHistory.create({
+        device_id: device.id,
+        operation_type: 'camera',
+        parameters: command.parameters,
+        status_data: { error: error.message },
+        success: false,
+      });
+      
+      throw error;
+    }
+    
+    return;
+  }
+
+  // Команда getPhoto
   if (!cameraModule || typeof cameraModule.getPhoto !== 'function') {
     throw new Error(`Модуль камеры "${moduleName}" не поддерживается или отсутствует функция getPhoto.`);
   }
 
-  // Передаем в модуль информацию об устройстве и его интерфейсе
-  const photo = await cameraModule.getPhoto(device, command.interface);
-  logger.info(`Фото с камеры (ID: ${device.id}): ${JSON.stringify(photo)}`);
-  // Здесь можно сохранить фото или выполнить другие действия
+  try {
+    // Передаем в модуль информацию об устройстве и его интерфейсе
+    const photo = await cameraModule.getPhoto(device, command.interface);
+    logger.info(`Фото с камеры (ID: ${device.id}): ${JSON.stringify(photo)}`);
+    
+    // Сохранение успешной операции в истории с данными о фото
+    await OperationHistory.create({
+      device_id: device.id,
+      operation_type: 'camera',
+      parameters: command.parameters,
+      status_data: photo, // Сохраняем информацию о фото
+      success: true,
+    });
+  } catch (error) {
+    logger.error(`Ошибка при получении фото с камеры ${device.id}: ${error.message}`);
+    
+    // Сохранение неуспешной операции в истории
+    await OperationHistory.create({
+      device_id: device.id,
+      operation_type: 'camera',
+      parameters: command.parameters,
+      status_data: { error: error.message },
+      success: false,
+    });
+    
+    throw error;
+  }
 };
 
 const handleLampCommand = async (device, command) => {
@@ -216,29 +369,98 @@ const handleLampCommand = async (device, command) => {
     throw new Error(`Модуль лампы "${moduleName}" не поддерживается.`);
   }
 
-  switch (command.command_type) {
-    case 'turnOn':
-      const power = command.parameters && command.parameters.power ? command.parameters.power : 100;
-      // Передаем в модуль информацию об устройстве и его интерфейсе
-      await lampModule.turnOn(device, power, command.interface);
-      logger.info(`Лампа ${device.id} включена с мощностью ${power}% через интерфейс ${device.interface_type}.`);
-      break;
-    case 'turnOff':
-      // Передаем в модуль информацию об устройстве и его интерфейсе
-      await lampModule.turnOff(device, command.interface);
-      logger.info(`Лампа ${device.id} выключена через интерфейс ${device.interface_type}.`);
-      break;
-    default:
-      throw new Error(`Неизвестная команда для лампы: ${command.command_type}`);
-  }
+  try {
+    if (command.command_type === 'getStatus') {
+      try {
+        if (typeof lampModule.getStatus === 'function') {
+          // Вызываем метод getStatus если он существует
+          const status = await lampModule.getStatus(device, command.interface);
+          logger.info(`Получен статус лампы (ID: ${device.id}): ${JSON.stringify(status)}`);
+          
+          // Сохранение в историю операций с полем status_data
+          await OperationHistory.create({
+            device_id: device.id,
+            operation_type: 'lamps',
+            parameters: command.parameters,
+            status_data: status, // Сохраняем статус в отдельное поле
+            success: true,
+          });
+        } else {
+          logger.warn(`Метод getStatus не реализован в модуле лампы "${moduleName}".`);
+          
+          // Сохраняем базовую информацию
+          await OperationHistory.create({
+            device_id: device.id,
+            operation_type: 'lamps',
+            parameters: command.parameters,
+            status_data: { // Сохраняем базовый статус в отдельное поле
+              is_active: device.is_active,
+              power: device.performance || 100
+            },
+            success: true,
+          });
+        }
+      } catch (error) {
+        logger.error(`Ошибка при получении статуса лампы ${device.id}: ${error.message}`);
+        
+        // Сохранение неуспешной операции в истории
+        await OperationHistory.create({
+          device_id: device.id,
+          operation_type: 'lamps',
+          parameters: command.parameters,
+          status_data: { error: error.message },
+          success: false,
+        });
+        
+        throw error;
+      }
+      
+      return;
+    }
 
-  // Сохранение успешной операции в истории
-  await OperationHistory.create({
-    device_id: device.id,
-    operation_type: 'lamps',
-    parameters: command.parameters,
-    success: true,
-  });
+    // Обработка других команд
+    let operationResult = {};
+    
+    switch (command.command_type) {
+      case 'turnOn':
+        const power = command.parameters && command.parameters.power ? command.parameters.power : 100;
+        // Передаем в модуль информацию об устройстве и его интерфейсе
+        const onResult = await lampModule.turnOn(device, power, command.interface);
+        logger.info(`Лампа ${device.id} включена с мощностью ${power}% через интерфейс ${device.interface_type}.`);
+        operationResult = { is_active: true, power, ...onResult };
+        break;
+      case 'turnOff':
+        // Передаем в модуль информацию об устройстве и его интерфейсе
+        const offResult = await lampModule.turnOff(device, command.interface);
+        logger.info(`Лампа ${device.id} выключена через интерфейс ${device.interface_type}.`);
+        operationResult = { is_active: false, ...offResult };
+        break;
+      default:
+        throw new Error(`Неизвестная команда для лампы: ${command.command_type}`);
+    }
+
+    // Сохранение успешной операции в истории
+    await OperationHistory.create({
+      device_id: device.id,
+      operation_type: 'lamps',
+      parameters: command.parameters,
+      status_data: operationResult, // Сохраняем результат операции
+      success: true,
+    });
+  } catch (error) {
+    logger.error(`Ошибка при выполнении команды для лампы ID=${device.id}: ${error.message}`);
+    
+    // Сохранение неуспешной операции в истории
+    await OperationHistory.create({
+      device_id: device.id,
+      operation_type: 'lamps',
+      parameters: command.parameters,
+      status_data: { error: error.message },
+      success: false,
+    });
+    
+    throw error;
+  }
 };
 
 const handleIrrigationCommand = async (device, command) => {
@@ -250,21 +472,76 @@ const handleIrrigationCommand = async (device, command) => {
   }
 
   try {
+    if (command.command_type === 'getStatus') {
+      try {
+        if (typeof irrigationModule.getStatus === 'function') {
+          // Вызываем метод getStatus если он существует
+          const status = await irrigationModule.getStatus(device, command.interface);
+          logger.info(`Получен статус системы полива (ID: ${device.id}): ${JSON.stringify(status)}`);
+          
+          // Сохранение в историю операций с полем status_data
+          await OperationHistory.create({
+            device_id: device.id,
+            operation_type: 'irrigation',
+            parameters: command.parameters,
+            status_data: status, // Сохраняем статус в отдельное поле
+            success: true,
+          });
+        } else {
+          logger.warn(`Метод getStatus не реализован в модуле полива "${moduleName}".`);
+          
+          // Сохраняем базовую информацию
+          await OperationHistory.create({
+            device_id: device.id,
+            operation_type: 'irrigation',
+            parameters: command.parameters,
+            status_data: { // Сохраняем базовый статус в отдельное поле
+              is_active: device.is_active,
+              performance: device.performance || 600 // мл/мин
+            },
+            success: true,
+          });
+        }
+      } catch (error) {
+        logger.error(`Ошибка при получении статуса системы полива ${device.id}: ${error.message}`);
+        
+        // Сохранение неуспешной операции в истории
+        await OperationHistory.create({
+          device_id: device.id,
+          operation_type: 'irrigation',
+          parameters: command.parameters,
+          status_data: { error: error.message },
+          success: false,
+        });
+        
+        throw error;
+      }
+      
+      return;
+    }
+
+    // Обработка других команд
+    let operationResult = {};
+    
     switch (command.command_type) {
       case 'turnOn':
         // Передаем в модуль информацию об устройстве и его интерфейсе
-        await irrigationModule.turnOn(device, command.interface);
+        const onResult = await irrigationModule.turnOn(device, command.interface);
         logger.info(`Ирригация ${device.id} включена через интерфейс ${device.interface_type}.`);
+        operationResult = { is_active: true, ...onResult };
         break;
       case 'turnOff':
         // Передаем в модуль информацию об устройстве и его интерфейсе
-        await irrigationModule.turnOff(device, command.interface);
+        const offResult = await irrigationModule.turnOff(device, command.interface);
         logger.info(`Ирригация ${device.id} выключена через интерфейс ${device.interface_type}.`);
+        operationResult = { is_active: false, ...offResult };
         break;
       case 'waterVolume':
         // Передаем в модуль информацию об устройстве и его интерфейсе
-        await irrigationModule.waterVolume(device, command.parameters.volume, command.interface);
-        logger.info(`Ирригация ${device.id} запущена с объёмом воды ${command.parameters.volume} мл через интерфейс ${device.interface_type}.`);
+        const volume = command.parameters.volume;
+        const waterResult = await irrigationModule.waterVolume(device, volume, command.interface);
+        logger.info(`Ирригация ${device.id} запущена с объёмом воды ${volume} мл через интерфейс ${device.interface_type}.`);
+        operationResult = { is_active: true, volume, ...waterResult };
         break;
       default:
         throw new Error(`Неизвестная команда для полива: ${command.command_type}`);
@@ -275,6 +552,7 @@ const handleIrrigationCommand = async (device, command) => {
       device_id: device.id,
       operation_type: 'irrigation',
       parameters: command.parameters,
+      status_data: operationResult, // Сохраняем результат операции
       success: true,
     });
   } catch (error) {
@@ -285,6 +563,7 @@ const handleIrrigationCommand = async (device, command) => {
       device_id: device.id,
       operation_type: 'irrigation',
       parameters: command.parameters,
+      status_data: { error: error.message },
       success: false,
     });
 
@@ -300,29 +579,127 @@ const handleVentilationCommand = async (device, command) => {
     throw new Error(`Модуль вентиляции "${moduleName}" не поддерживается.`);
   }
 
-  switch (command.command_type) {
-    case 'turnOn':
-      const power = command.parameters && command.parameters.power ? command.parameters.power : 100;
-      // Передаем в модуль информацию об устройстве и его интерфейсе
-      await ventilationModule.turnOn(device, power, command.interface);
-      logger.info(`Вентиляция ${device.id} включена с мощностью ${power}% через интерфейс ${device.interface_type}.`);
-      break;
-    case 'turnOff':
-      // Передаем в модуль информацию об устройстве и его интерфейсе
-      await ventilationModule.turnOff(device, command.interface);
-      logger.info(`Вентиляция ${device.id} выключена через интерфейс ${device.interface_type}.`);
-      break;
-    default:
-      throw new Error(`Неизвестная команда для вентиляции: ${command.command_type}`);
+  try {
+    if (command.command_type === 'getStatus') {
+      try {
+        if (typeof ventilationModule.getStatus === 'function') {
+          // Вызываем метод getStatus если он существует
+          const status = await ventilationModule.getStatus(device, command.interface);
+          logger.info(`Получен статус вентиляции (ID: ${device.id}): ${JSON.stringify(status)}`);
+          
+          // Сохранение в историю операций с полем status_data
+          await OperationHistory.create({
+            device_id: device.id,
+            operation_type: 'ventilation',
+            parameters: command.parameters,
+            status_data: status, // Сохраняем статус в отдельное поле
+            success: true,
+          });
+        } else {
+          logger.warn(`Метод getStatus не реализован в модуле вентиляции "${moduleName}".`);
+          
+          // Сохраняем базовую информацию
+          await OperationHistory.create({
+            device_id: device.id,
+            operation_type: 'ventilation',
+            parameters: command.parameters,
+            status_data: { // Сохраняем базовый статус в отдельное поле
+              is_active: device.is_active,
+              power: device.performance || 100
+            },
+            success: true,
+          });
+        }
+      } catch (error) {
+        logger.error(`Ошибка при получении статуса вентиляции ${device.id}: ${error.message}`);
+        
+        // Сохранение неуспешной операции в истории
+        await OperationHistory.create({
+          device_id: device.id,
+          operation_type: 'ventilation',
+          parameters: command.parameters,
+          status_data: { error: error.message },
+          success: false,
+        });
+        
+        throw error;
+      }
+      
+      return;
+    }
+
+    // Обработка других команд
+    let operationResult = {};
+    
+    switch (command.command_type) {
+      case 'turnOn':
+        const power = command.parameters && command.parameters.power ? command.parameters.power : 100;
+        // Передаем в модуль информацию об устройстве и его интерфейсе
+        const onResult = await ventilationModule.turnOn(device, power, command.interface);
+        logger.info(`Вентиляция ${device.id} включена с мощностью ${power}% через интерфейс ${device.interface_type}.`);
+        operationResult = { is_active: true, power, ...onResult };
+        break;
+      case 'turnOff':
+        // Передаем в модуль информацию об устройстве и его интерфейсе
+        const offResult = await ventilationModule.turnOff(device, command.interface);
+        logger.info(`Вентиляция ${device.id} выключена через интерфейс ${device.interface_type}.`);
+        operationResult = { is_active: false, ...offResult };
+        break;
+      default:
+        throw new Error(`Неизвестная команда для вентиляции: ${command.command_type}`);
+    }
+
+    // Сохранение успешной операции в истории
+    await OperationHistory.create({
+      device_id: device.id,
+      operation_type: 'ventilation',
+      parameters: command.parameters,
+      status_data: operationResult, // Сохраняем результат операции
+      success: true,
+    });
+  } catch (error) {
+    logger.error(`Ошибка при выполнении команды вентиляции для устройства ID=${device.id}: ${error.message}`);
+    
+    // Сохранение неуспешной операции в истории
+    await OperationHistory.create({
+      device_id: device.id,
+      operation_type: 'ventilation',
+      parameters: command.parameters,
+      status_data: { error: error.message },
+      success: false,
+    });
+    
+    throw error;
+  }
+};
+
+const handleManipulatorCommand = async (device, command) => {
+  const moduleName = device.module;
+  const manipulatorModule = require(`../modules/manipulator/${moduleName}`);
+
+  if (!manipulatorModule) {
+    throw new Error(`Модуль манипулятора "${moduleName}" не поддерживается.`);
   }
 
-  // Сохранение успешной операции в истории
-  await OperationHistory.create({
-    device_id: device.id,
-    operation_type: 'ventilation',
-    parameters: command.parameters,
-    success: true,
-  });
+  if (command.command_type === 'getStatus') {
+    if (typeof manipulatorModule.getStatus === 'function') {
+      // Вызываем метод getStatus если он существует
+      const status = await manipulatorModule.getStatus(device, command.interface);
+      logger.info(`Получен статус манипулятора (ID: ${device.id}): ${JSON.stringify(status)}`);
+    } else {
+      logger.warn(`Метод getStatus не реализован в модуле манипулятора "${moduleName}".`);
+    }
+    
+    // Сохранение успешной операции в истории
+    await OperationHistory.create({
+      device_id: device.id,
+      operation_type: 'manipulator',
+      parameters: command.parameters,
+      success: true,
+    });
+  } else {
+    logger.warn(`Команда "${command.command_type}" для манипулятора пока не реализована.`);
+  }
 };
 
 module.exports = { startCommandConsumer };

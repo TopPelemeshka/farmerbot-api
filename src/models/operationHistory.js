@@ -20,12 +20,17 @@ const OperationHistory = sequelize.define('OperationHistory', {
     onDelete: 'CASCADE',
   },
   operation_type: {
-    type: DataTypes.ENUM('irrigation', 'ventilation', 'lamps', 'sensor'),
+    type: DataTypes.ENUM('irrigation', 'ventilation', 'lamps', 'sensor', 'camera', 'manipulator'),
     allowNull: false,
   },
   parameters: {
     type: DataTypes.JSONB,
     allowNull: true,
+  },
+  status_data: {
+    type: DataTypes.JSONB,
+    allowNull: true,
+    comment: 'Результаты выполнения команды getStatus или другие данные о состоянии устройства'
   },
   success: {
     type: DataTypes.BOOLEAN,
