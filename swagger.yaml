@@ -17,6 +17,574 @@ servers:
 security:
   - ApiKeyAuth: []
 paths:
+
+  /api/storage:
+    get:
+      summary: Получить информацию о состоянии хранилища фотографий
+      description: Возвращает статистику хранилища фотографий. Доступно для ролей `admin`, `management`, `read_only`.
+      security:
+        - ApiKeyAuth: []
+      responses:
+        '200':
+          description: Информация о хранилище
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  totalCount:
+                    type: integer
+                    description: Общее количество фотографий
+                  totalSizeMB:
+                    type: string
+                    description: Общий размер всех фотографий в МБ
+                  avgSizeMB:
+                    type: string
+                    description: Средний размер фотографии в МБ
+                  oldestPhoto:
+                    type: string
+                    format: date-time
+                    description: Дата самой старой фотографии
+                  newestPhoto:
+                    type: string
+                    format: date-time
+                    description: Дата самой новой фотографии
+                  diskSpace:
+                    type: object
+                    properties:
+                      freeSpaceMB:
+                        type: string
+                        description: Свободное место на диске в МБ
+                      totalSpaceMB:
+                        type: string
+                        description: Общий размер диска в МБ
+                      usedPercentage:
+                        type: string
+                        description: Процент использованного места
+                  settings:
+                    $ref: '#/components/schemas/StorageSettings'
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав для данного действия
+
+  /api/storage/settings:
+    get:
+      summary: Получить настройки хранилища фотографий
+      description: Возвращает текущие настройки хранилища. Доступно для ролей `admin`, `management`.
+      security:
+        - ApiKeyAuth: []
+      responses:
+        '200':
+          description: Настройки хранилища
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StorageSettings'
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав для данного действия
+    put:
+      summary: Обновить настройки хранилища фотографий
+      description: Обновляет настройки хранилища. Доступно только для роли `admin`.
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StorageSettingsUpdate'
+      responses:
+        '200':
+          description: Настройки обновлены
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Настройки хранилища обновлены
+                  settings:
+                    $ref: '#/components/schemas/StorageSettings'
+        '400':
+          description: Ошибка валидации данных
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав для данного действия
+
+  /api/storage/cleanup:
+    post:
+      summary: Запустить ручную очистку хранилища фотографий
+      description: Выполняет очистку хранилища фотографий вручную. Доступно для ролей `admin`, `management`.
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                targetSpaceMB:
+                  type: integer
+                  description: Целевое свободное место в МБ
+                batchSize:
+                  type: integer
+                  description: Количество фотографий для удаления за раз
+      responses:
+        '200':
+          description: Очистка выполнена
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Очистка выполнена успешно
+                  photosDeleted:
+                    type: integer
+                  spaceBefore:
+                    type: number
+                  spaceAfter:
+                    type: number
+                  spaceFreed:
+                    type: number
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав для данного действия
+
+  /api/storage/check:
+    get:
+      summary: Проверить свободное место на диске
+      description: Выполняет проверку свободного места на диске. Доступно для ролей `admin`, `management`, `read_only`.
+      security:
+        - ApiKeyAuth: []
+      responses:
+        '200':
+          description: Информация о свободном месте
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [ok, warning, critical]
+                  message:
+                    type: string
+                  freeSpace:
+                    type: string
+                  totalSpace:
+                    type: string
+                  usedPercentage:
+                    type: string
+                  autoCleanupEnabled:
+                    type: boolean
+                  willTriggerCleanup:
+                    type: boolean
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав для данного действия
+
+
+  /api/devices/webcams:
+    get:
+      summary: Получить список доступных USB веб-камер
+      description: Возвращает список USB веб-камер, подключенных к системе. Доступно для ролей `admin`, `management`, `read_only`.
+      security:
+        - ApiKeyAuth: []
+      responses:
+        '200':
+          description: Список веб-камер
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total:
+                    type: integer
+                    description: Общее количество обнаруженных камер
+                  cameras:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        index:
+                          type: integer
+                          description: Индекс камеры (для использования при создании устройства)
+                        name:
+                          type: string
+                          description: Название камеры в системе
+                        is_connected:
+                          type: boolean
+                          description: Подключена ли камера
+                        is_registered:
+                          type: boolean
+                          description: Зарегистрирована ли камера в системе
+                        device_id:
+                          type: string
+                          description: ID устройства, если камера зарегистрирована
+                        device_name:
+                          type: string
+                          description: Имя устройства, если камера зарегистрирована
+                        device_location:
+                          type: string
+                          description: Расположение устройства, если камера зарегистрирована
+                        is_active:
+                          type: boolean
+                          description: Активна ли камера, если она зарегистрирована
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав для данного действия
+
+
+  /api/photos:
+    get:
+      summary: Получить список фотографий с пагинацией и фильтрацией
+      description: Доступно для ролей `admin`, `management`, `read_only`.
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+          description: Номер страницы
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+          description: Количество элементов на странице
+        - in: query
+          name: device_id
+          schema:
+            type: string
+            format: uuid
+          description: Фильтр по ID устройства
+        - in: query
+          name: start_date
+          schema:
+            type: string
+            format: date-time
+          description: Начальная дата (ISO8601)
+        - in: query
+          name: end_date
+          schema:
+            type: string
+            format: date-time
+          description: Конечная дата (ISO8601)
+        - in: query
+          name: sort
+          schema:
+            type: string
+            enum: [newest, oldest, size_asc, size_desc]
+            default: newest
+          description: Сортировка (по умолчанию по дате создания - сначала новые)
+      responses:
+        '200':
+          description: Список фотографий
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total:
+                    type: integer
+                  page:
+                    type: integer
+                  limit:
+                    type: integer
+                  total_pages:
+                    type: integer
+                  photos:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PhotoListItem'
+        '400':
+          description: Ошибка в параметрах запроса
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав для данного действия
+
+  /api/photos/{photoId}:
+    get:
+      summary: Получить метаданные фотографии
+      description: Доступно для ролей `admin`, `management`, `read_only`.
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - in: path
+          name: photoId
+          schema:
+            type: string
+            format: uuid
+          required: true
+          description: ID фотографии
+      responses:
+        '200':
+          description: Метаданные фотографии
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PhotoDetails'
+        '404':
+          description: Фотография не найдена
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав для данного действия
+    delete:
+      summary: Удалить фотографию
+      description: Доступно для ролей `admin`, `management`.
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - in: path
+          name: photoId
+          schema:
+            type: string
+            format: uuid
+          required: true
+          description: ID фотографии
+      responses:
+        '200':
+          description: Фотография удалена
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Фотография успешно удалена.
+        '404':
+          description: Фотография не найдена
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав для данного действия
+
+  /api/photos/{photoId}/view:
+    get:
+      summary: Просмотр полноразмерной фотографии
+      description: Доступно для ролей `admin`, `management`, `read_only`.
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - in: path
+          name: photoId
+          schema:
+            type: string
+            format: uuid
+          required: true
+          description: ID фотографии
+      responses:
+        '200':
+          description: Изображение в формате JPEG
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: Фотография не найдена
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав для данного действия
+
+  /api/photos/{photoId}/thumbnail:
+    get:
+      summary: Просмотр миниатюры фотографии
+      description: Доступно для ролей `admin`, `management`, `read_only`.
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - in: path
+          name: photoId
+          schema:
+            type: string
+            format: uuid
+          required: true
+          description: ID фотографии
+      responses:
+        '200':
+          description: Миниатюра изображения в формате JPEG
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: Фотография не найдена
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав для данного действия
+
+  /api/photos/{photoId}/medium:
+    get:
+      summary: Просмотр изображения среднего размера
+      description: Доступно для ролей `admin`, `management`, `read_only`.
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - in: path
+          name: photoId
+          schema:
+            type: string
+            format: uuid
+          required: true
+          description: ID фотографии
+      responses:
+        '200':
+          description: Изображение среднего размера в формате JPEG
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: Фотография не найдена
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав для данного действия
+
+  /api/photos/{photoId}/description:
+    patch:
+      summary: Обновление описания фотографии
+      description: Доступно для ролей `admin`, `management`.
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - in: path
+          name: photoId
+          schema:
+            type: string
+            format: uuid
+          required: true
+          description: ID фотографии
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - description
+              properties:
+                description:
+                  type: string
+                  description: Новое описание фотографии
+      responses:
+        '200':
+          description: Описание фотографии обновлено
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Описание фотографии обновлено.
+                  photo:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      description:
+                        type: string
+        '404':
+          description: Фотография не найдена
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав для данного действия
+
+  /api/devices/{id}/photos:
+    get:
+      summary: Получить список фотографий для конкретной камеры
+      description: Доступно для ролей `admin`, `management`, `read_only`.
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - in: path
+          name: id
+          schema:
+            type: string
+            format: uuid
+          required: true
+          description: ID устройства (камеры)
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+          description: Номер страницы
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+          description: Количество элементов на странице
+        - in: query
+          name: sort
+          schema:
+            type: string
+            enum: [newest, oldest, size_asc, size_desc]
+            default: newest
+          description: Сортировка (по умолчанию по дате создания - сначала новые)
+      responses:
+        '200':
+          description: Список фотографий для устройства
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  device:
+                    $ref: '#/components/schemas/DeviceBasic'
+                  total:
+                    type: integer
+                  page:
+                    type: integer
+                  limit:
+                    type: integer
+                  total_pages:
+                    type: integer
+                  photos:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PhotoListItem'
+        '400':
+          description: Устройство не является камерой или ошибка в параметрах запроса
+        '404':
+          description: Устройство не найдено
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав для данного действия
+
+
+
   /api/devices:
     get:
       summary: Получить все устройства
@@ -91,6 +659,171 @@ paths:
           description: Недействительный или отсутствующий API-ключ
         '403':
           description: Недостаточно прав для данного действия
+
+/api/devices/{id}/status:
+  get:
+    summary: Получение последнего статуса устройства
+    description: Возвращает последний статус указанного устройства. Доступно для ролей `admin`, `management`, `read_only`.
+    security:
+      - ApiKeyAuth: []
+    parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+        description: ID устройства
+    responses:
+      '200':
+        description: Статус устройства
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                device_id:
+                  type: string
+                  format: uuid
+                device_name:
+                  type: string
+                device_type:
+                  type: string
+                timestamp:
+                  type: string
+                  format: date-time
+                status:
+                  type: object
+                operation_type:
+                  type: string
+      '404':
+        description: Устройство не найдено или статус устройства не найден
+      '401':
+        description: Недействительный или отсутствующий API-ключ
+      '403':
+        description: Недостаточно прав для данного действия
+
+/api/devices/{id}/history:
+  get:
+    summary: Получение истории операций устройства
+    description: Возвращает историю операций для указанного устройства с пагинацией. Доступно для ролей `admin`, `management`, `read_only`.
+    security:
+      - ApiKeyAuth: []
+    parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+        description: ID устройства
+      - in: query
+        name: limit
+        schema:
+          type: integer
+          minimum: 1
+          default: 10
+        description: Количество записей на странице
+      - in: query
+        name: offset
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+        description: Смещение от начала списка
+      - in: query
+        name: operation_type
+        schema:
+          type: string
+          enum: [irrigation, ventilation, lamps, sensor, camera, manipulator]
+        description: Фильтр по типу операции
+      - in: query
+        name: with_status
+        schema:
+          type: boolean
+          default: false
+        description: Фильтр по наличию данных статуса
+    responses:
+      '200':
+        description: История операций устройства
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                device:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                      format: uuid
+                    name:
+                      type: string
+                    type:
+                      type: string
+                total:
+                  type: integer
+                offset:
+                  type: integer
+                limit:
+                  type: integer
+                operations:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                      device_id:
+                        type: string
+                        format: uuid
+                      operation_type:
+                        type: string
+                      parameters:
+                        type: object
+                      status_data:
+                        type: object
+                      success:
+                        type: boolean
+                      timestamp:
+                        type: string
+                        format: date-time
+      '404':
+        description: Устройство не найдено
+      '401':
+        description: Недействительный или отсутствующий API-ключ
+      '403':
+        description: Недостаточно прав для данного действия
+
+  /api/devices/ports:
+      get:
+        summary: Получить список доступных и занятых портов
+        description: Возвращает списки доступных и занятых портов для различных типов интерфейсов. Доступно для ролей `admin`, `management`, `read_only`.
+        security:
+          - ApiKeyAuth: []
+        responses:
+          '200':
+            description: Списки доступных и занятых портов
+            content:
+              application/json:
+                schema:
+                  type: object
+                  properties:
+                    available:
+                      type: object
+                      additionalProperties:
+                        type: array
+                        items:
+                          type: object
+                    occupied:
+                      type: array
+                      items:
+                        type: object
+          '401':
+            description: Недействительный или отсутствующий API-ключ
+          '403':
+            description: Недостаточно прав для данного действия
 
   /api/devices/{id}/activate:
     patch:
@@ -548,6 +1281,155 @@ components:
       name: x-api-key
 
   schemas:
+    StorageSettings:
+      type: object
+      properties:
+        PHOTOS_DIR:
+          type: string
+          description: Путь к директории с фотографиями
+        MIN_FREE_SPACE_MB:
+          type: integer
+          description: Минимальное свободное место (в МБ) для записи новых фотографий
+        WARNING_THRESHOLD_MB:
+          type: integer
+          description: Порог для предупреждения о низком свободном месте (в МБ)
+        CLEANUP_THRESHOLD_PERCENT:
+          type: integer
+          description: Процент занятого места, при котором начинается автоочистка (0-100)
+        MAX_PHOTO_AGE_DAYS:
+          type: integer
+          description: Максимальный возраст фотографий для хранения (в днях)
+        CLEANUP_BATCH_SIZE:
+          type: integer
+          description: Количество фотографий, удаляемых за один цикл очистки
+        CLEANUP_STRATEGY:
+          type: string
+          enum: [oldest_first, largest_first, least_accessed]
+          description: Стратегия очистки
+        AUTO_CLEANUP_ENABLED:
+          type: boolean
+          description: Включена ли автоматическая очистка
+
+    StorageSettingsUpdate:
+      type: object
+      properties:
+        MIN_FREE_SPACE_MB:
+          type: integer
+          description: Минимальное свободное место (в МБ)
+        WARNING_THRESHOLD_MB:
+          type: integer
+          description: Порог для предупреждения (в МБ)
+        CLEANUP_THRESHOLD_PERCENT:
+          type: integer
+          description: Порог очистки (в процентах)
+        MAX_PHOTO_AGE_DAYS:
+          type: integer
+          description: Максимальный возраст фотографий (в днях)
+        CLEANUP_BATCH_SIZE:
+          type: integer
+          description: Размер пакета очистки
+        CLEANUP_STRATEGY:
+          type: string
+          enum: [oldest_first, largest_first, least_accessed]
+          description: Стратегия очистки
+        AUTO_CLEANUP_ENABLED:
+          type: boolean
+          description: Включить автоматическую очистку
+
+
+    Photo:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        device_id:
+          type: string
+          format: uuid
+        command_id:
+          type: string
+          format: uuid
+        filename:
+          type: string
+        path:
+          type: string
+        thumbnail_path:
+          type: string
+        medium_path:
+          type: string
+        size:
+          type: integer
+          description: Размер файла в байтах
+        resolution:
+          type: string
+          example: "1280x720"
+        format:
+          type: string
+          example: "JPEG"
+        description:
+          type: string
+        metadata:
+          type: object
+        timestamp:
+          type: string
+          format: date-time
+
+    PhotoListItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        device:
+          $ref: '#/components/schemas/DeviceBasic'
+        filename:
+          type: string
+        size:
+          type: integer
+          description: Размер файла в байтах
+        resolution:
+          type: string
+          example: "1280x720"
+        format:
+          type: string
+          example: "JPEG"
+        description:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+        thumbnail_url:
+          type: string
+          format: uri
+        medium_url:
+          type: string
+          format: uri
+        full_url:
+          type: string
+          format: uri
+
+    PhotoDetails:
+      type: object
+      allOf:
+        - $ref: '#/components/schemas/PhotoListItem'
+        - type: object
+          properties:
+            metadata:
+              type: object
+
+    DeviceBasic:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        location:
+          type: string
+        type:
+          type: string
+          
     Device:
       type: object
       properties:

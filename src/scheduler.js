@@ -6,7 +6,8 @@ const Device = require('./models/device');
 const { sendCommand } = require('./producers/sendCommand');
 const OperationHistory = require('./models/operationHistory');
 const logger = require('./utils/logger');
-const commandsConfig = require('./config/commands'); // Убедитесь, что импортировано
+const commandsConfig = require('./config/commands');
+const diskSpaceManager = require('./utils/diskSpaceManager');
 
 // Функция для запуска планировщика
 const startScheduler = async () => {
@@ -35,13 +36,13 @@ const startScheduler = async () => {
 
 
   cron.schedule('*/5 * * * * *', async () => { // Каждые 5 секунд для сенсоров, вместо стандартной 1 минуты
-    logger.info('sensor_periodic cron task triggered.');
+    //logger.info('sensor_periodic cron task triggered.');
     try {
       const schedules = await Schedule.findAll({
         where: { schedule_type: 'sensor_periodic' },
       });
 
-      logger.info(`Найдено ${schedules.length} расписаний типа 'sensor_periodic'.`);
+      //logger.info(`Найдено ${schedules.length} расписаний типа 'sensor_periodic'.`);
 
       const now = new Date();
 
@@ -207,6 +208,37 @@ const startScheduler = async () => {
           }
         }
       }
+    }
+  });
+
+  // Планировщик проверки свободного места на диске (каждый час)
+  cron.schedule('0 * * * *', async () => {
+    try {
+      logger.info('Запуск плановой проверки свободного места на диске...');
+      
+      const { freeSpace, totalSpace, usedPercentage } = await diskSpaceManager.getDiskSpace({ forceRefresh: true });
+      const settings = diskSpaceManager.getStorageSettings();
+      
+      logger.info(`Свободное место: ${freeSpace.toFixed(2)} МБ из ${totalSpace.toFixed(2)} МБ (${usedPercentage.toFixed(1)}% использовано)`);
+      
+      // Проверяем уровень свободного места
+      if (freeSpace < settings.MIN_FREE_SPACE_MB) {
+        logger.warn(`Критически мало свободного места: ${freeSpace.toFixed(2)} МБ`);
+        
+        // Если включена автоочистка, выполняем её
+        if (settings.AUTO_CLEANUP_ENABLED) {
+          logger.info('Запуск автоматической очистки старых фотографий...');
+          const result = await diskSpaceManager.cleanupOldPhotos();
+          
+          logger.info(`Автоочистка завершена. Удалено фотографий: ${result.photosDeleted}, освобождено: ${result.spaceFreed.toFixed(2)} МБ`);
+        } else {
+          logger.warn('Автоматическая очистка отключена. Рекомендуется освободить место вручную.');
+        }
+      } else if (freeSpace < settings.WARNING_THRESHOLD_MB) {
+        logger.warn(`Мало свободного места: ${freeSpace.toFixed(2)} МБ`);
+      }
+    } catch (error) {
+      logger.error(`Ошибка при проверке свободного места: ${error.message}`);
     }
   });
 

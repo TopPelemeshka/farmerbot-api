@@ -12,9 +12,11 @@ const deviceRoutes = require('./routes/devices');
 const statisticsRoutes = require('./routes/statistics');
 const authRoutes = require('./routes/auth');
 const keysRoutes = require('./routes/keys');
+const photosRoutes = require('./routes/photos');
 const { authenticate} = require('./middlewares/authenticate');
 const errorHandler = require('./middlewares/errorHandler'); // Импорт обработчика ошибок
 const logger = require('./utils/logger'); // Импорт логгера
+const storageRoutes = require('./routes/storage');
 require('dotenv').config();
 
 const app = express();
@@ -41,15 +43,18 @@ app.get('/', (req, res) => {
   res.send('FarmerBot API работает! Посетите /api-docs для документации.');
 });
 
-// Middleware для аутентификации API-ключа
-// Выберите один из следующих вариантов:
+// Middleware для обслуживания статических файлов
+app.use('/uploads', express.static(path.join(__dirname, '..', 'uploads')));
 
+// Middleware для аутентификации API-ключа
 // Аутентификация через базу данных
 app.use(authenticate);
 app.use('/api', keysRoutes);
 app.use('/api', authRoutes);
 app.use('/api/devices', deviceRoutes);
 app.use('/api/statistics', statisticsRoutes);
+app.use('/api/photos', photosRoutes);
+app.use('/api/storage', storageRoutes);
 
 // Централизованный обработчик ошибок (должен быть подключён после всех маршрутов)
 app.use(errorHandler);

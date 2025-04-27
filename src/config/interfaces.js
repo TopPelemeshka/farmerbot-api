@@ -222,6 +222,37 @@ const interfacesConfig = {
     globalConfig: {},
   },
   
+  // Камера Raspberry Pi
+  RaspberryPiCamera: {
+    description: 'Камера для Raspberry Pi, подключенная через CSI-интерфейс',
+    hasPort: false,
+    configFields: [
+      {
+        name: 'resolution',
+        type: 'string',
+        description: 'Разрешение камеры (например, 1920x1080)',
+        required: false,
+        default: '1280x720'
+      },
+      {
+        name: 'framerate',
+        type: 'number',
+        description: 'Частота кадров',
+        required: false,
+        default: 30
+      },
+      {
+        name: 'rotation',
+        type: 'number',
+        description: 'Поворот изображения в градусах',
+        required: false,
+        default: 0,
+        options: [0, 90, 180, 270]
+      }
+    ],
+    globalConfig: {},
+  },
+  
   // Другое (для специфических устройств и подключений)
   Other: {
     description: 'Специфический или нестандартный интерфейс подключения',

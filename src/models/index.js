@@ -7,6 +7,7 @@ const OperationHistory = require('./operationHistory');
 const SensorData = require('./sensorData');
 const RequestLog = require('./requestLog');
 const ApiKey = require('./apiKey');
+const Photo = require('./photo');
 
 // Определение ассоциаций
 Device.hasMany(Command, { foreignKey: 'device_id', as: 'commands' });
@@ -21,4 +22,11 @@ OperationHistory.belongsTo(Device, { foreignKey: 'device_id', as: 'device' });
 Device.hasMany(SensorData, { foreignKey: 'device_id', as: 'sensorData' });
 SensorData.belongsTo(Device, { foreignKey: 'device_id', as: 'device' });
 
-module.exports = { Device, Command, Schedule, OperationHistory, SensorData, RequestLog, ApiKey };
+// Добавляем связи для фотографий
+Device.hasMany(Photo, { foreignKey: 'device_id', as: 'photos' });
+Photo.belongsTo(Device, { foreignKey: 'device_id', as: 'device' });
+
+// Условная связь с Command по command_id
+Photo.belongsTo(Command, { foreignKey: 'command_id', targetKey: 'command_id', as: 'command' });
+
+module.exports = { Device, Command, Schedule, OperationHistory, SensorData, RequestLog, ApiKey, Photo };

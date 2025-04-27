@@ -8,8 +8,22 @@ const interfacesConfig = require('../config/interfaces'); // Импортиру�
 const SensorData = require('../models/sensorData'); // Не забудьте импортировать модель
 const OperationHistory = require('../models/operationHistory');
 const logger = require('../utils/logger'); // Импортируем логгер
+const Photo = require('../models/photo');
+const photoProcessor = require('../utils/photoProcessor');
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const fetch = require('node-fetch');
+const { pipeline } = require('stream/promises');
 
 const QUEUE_NAME = 'commands_queue';
+
+// Карта для хранения промисов выполнения команд для каждого устройства
+// Ключ: ID устройства, значение: Promise последней запущенной команды
+const deviceCommandsMap = new Map();
+
+// Увеличиваем количество одновременно получаемых сообщений
+const PREFETCH_COUNT = 10;
 
 /**
  * Функция для запуска потребителя команд
@@ -18,94 +32,136 @@ const startCommandConsumer = async () => {
   try {
     const channel = getChannel();
     await channel.assertQueue(QUEUE_NAME, { durable: true });
-    channel.prefetch(1); // Обработка одного сообщения за раз
+    
+    // Увеличиваем prefetch до 10, чтобы получать больше сообщений одновременно
+    channel.prefetch(PREFETCH_COUNT);
 
     logger.info(`Потребитель команд запущен, ожидание сообщений в очереди: ${QUEUE_NAME}`);
 
     channel.consume(QUEUE_NAME, async (msg) => {
       if (msg !== null) {
-        const command = JSON.parse(msg.content.toString());
-        logger.info(`Получена команда: ${JSON.stringify(command)}`);
-
         try {
-          // Получение устройства
-          const device = await Device.findByPk(command.device_id);
-          if (!device) {
-            throw new Error(`Устройство с ID ${command.device_id} не найдено.`);
-          }
+          const command = JSON.parse(msg.content.toString());
+          logger.info(`Получена команда: ${JSON.stringify(command)}`);
 
-          // Проверка активности устройства
-          if (!device.is_active) {
-            logger.warn(`Устройство ${device.id} неактивно. Команда пропущена.`);
-            // Обновление статуса команды как неудачной
-            await Command.update(
-              { status: 'failed' },
-              { where: { command_id: command.command_id } }
-            );
-            channel.ack(msg);
+          // Проверка наличия device_id в команде
+          if (!command.device_id) {
+            logger.error('Ошибка: команда не содержит device_id');
+            channel.ack(msg); // Подтверждаем обработку сообщения, даже если оно некорректно
             return;
           }
 
-          // Получение типа устройства и модуля
-          const { type, module, interface_type, interface_config, port } = device;
+          // Запускаем обработку команды, но делаем это через Map для параллельного выполнения
+          // для разных устройств и последовательного выполнения для одного устройства
+          const deviceId = command.device_id;
 
-          // Получение глобальной конфигурации интерфейса
-          const globalInterfaceConfig = interfacesConfig.getInterfaceGlobalConfig(interface_type);
+          // Функция для обработки команды
+          const processCommand = async () => {
+            try {
+              // Получение устройства
+              const device = await Device.findByPk(deviceId);
+              if (!device) {
+                throw new Error(`Устройство с ID ${deviceId} не найдено.`);
+              }
 
-          // Проверка допустимости команды
-          const allowedCommands = commandsConfig[type]?.commands || [];
-          if (!allowedCommands.includes(command.command_type)) {
-            throw new Error(`Команда "${command.command_type}" недопустима для устройства типа "${type}".`);
-          }
+              // Проверка активности устройства
+              if (!device.is_active) {
+                logger.warn(`Устройство ${device.id} неактивно. Команда пропущена.`);
+                // Обновление статуса команды как неудачной
+                await Command.update(
+                  { status: 'failed' },
+                  { where: { command_id: command.command_id } }
+                );
+                return;
+              }
 
-          // Добавляем информацию об интерфейсе в команду
-          command.interface = {
-            type: interface_type,
-            config: interface_config || {},
-            global_config: globalInterfaceConfig,
-            port
+              // Получение типа устройства и модуля
+              const { type, module, interface_type, interface_config, port } = device;
+
+              // Получение глобальной конфигурации интерфейса
+              const globalInterfaceConfig = interfacesConfig.getInterfaceGlobalConfig(interface_type);
+
+              // Проверка допустимости команды
+              const allowedCommands = commandsConfig[type]?.commands || [];
+              if (!allowedCommands.includes(command.command_type)) {
+                throw new Error(`Команда "${command.command_type}" недопустима для устройства типа "${type}".`);
+              }
+
+              // Добавляем информацию об интерфейсе в команду
+              command.interface = {
+                type: interface_type,
+                config: interface_config || {},
+                global_config: globalInterfaceConfig,
+                port
+              };
+
+              // Выполнение команды в зависимости от типа устройства и модуля
+              switch (type) {
+                case 'sensor':
+                  await handleSensorCommand(device, command);
+                  break;
+                case 'camera':
+                  await handleCameraCommand(device, command);
+                  break;
+                case 'lamp':
+                  await handleLampCommand(device, command);
+                  break;
+                case 'irrigation':
+                  await handleIrrigationCommand(device, command);
+                  break;
+                case 'ventilation':
+                  await handleVentilationCommand(device, command);
+                  break;
+                case 'manipulator':
+                  await handleManipulatorCommand(device, command);
+                  break;
+                default:
+                  throw new Error(`Неизвестный тип устройства: ${type}`);
+              }
+
+              // Обновление статуса команды в базе данных
+              await Command.update(
+                { status: 'executed', executed_at: new Date() },
+                { where: { command_id: command.command_id } }
+              );
+
+              logger.info(`Команда "${command.command_type}" выполнена для устройства ID=${device.id}.`);
+            } catch (error) {
+              logger.error(`Ошибка при выполнении команды для устройства ${deviceId}: ${error.message}`);
+              // Обновление статуса команды как неудачной
+              await Command.update(
+                { status: 'failed' },
+                { where: { command_id: command.command_id } }
+              );
+            }
           };
 
-          // Выполнение команды в зависимости от типа устройства и модуля
-          switch (type) {
-            case 'sensor':
-              await handleSensorCommand(device, command);
-              break;
-            case 'camera':
-              await handleCameraCommand(device, command);
-              break;
-            case 'lamp':
-              await handleLampCommand(device, command);
-              break;
-            case 'irrigation':
-              await handleIrrigationCommand(device, command);
-              break;
-            case 'ventilation':
-              await handleVentilationCommand(device, command);
-              break;
-            case 'manipulator':
-              await handleManipulatorCommand(device, command);
-              break;
-            default:
-              throw new Error(`Неизвестный тип устройства: ${type}`);
-          }
-
-          // Обновление статуса команды в базе данных
-          await Command.update(
-            { status: 'executed', executed_at: new Date() },
-            { where: { command_id: command.command_id } }
-          );
-
+          // Получаем текущий промис для устройства или создаем новый
+          let devicePromise = deviceCommandsMap.get(deviceId) || Promise.resolve();
+          
+          // Добавляем новую команду в "цепочку" промисов для этого устройства
+          devicePromise = devicePromise
+            .then(() => processCommand())
+            .catch(error => {
+              logger.error(`Ошибка в цепочке промисов для устройства ${deviceId}: ${error.message}`);
+            })
+            .finally(() => {
+              // Если это была последняя команда для устройства, удаляем запись из Map
+              if (deviceCommandsMap.get(deviceId) === devicePromise) {
+                deviceCommandsMap.delete(deviceId);
+              }
+            });
+          
+          // Обновляем Map с промисом для этого устройства
+          deviceCommandsMap.set(deviceId, devicePromise);
+          
+          // Подтверждаем получение сообщения сразу после добавления его в цепочку
+          // Это позволяет сразу получать следующие сообщения из очереди
           channel.ack(msg);
-          logger.info(`Команда "${command.command_type}" выполнена и подтверждена для устройства ID=${device.id}.`);
         } catch (error) {
-          logger.error(`Ошибка при выполнении команды: ${error.message}`);
-          // Обновление статуса команды как неудачной
-          await Command.update(
-            { status: 'failed' },
-            { where: { command_id: command.command_id } }
-          );
-          channel.nack(msg, false, false); // Отклоняем сообщение без повторной отправки
+          logger.error(`Ошибка при обработке сообщения: ${error.message}`);
+          // Подтверждаем сообщение даже в случае ошибки, чтобы не блокировать очередь
+          channel.ack(msg);
         }
       }
     });
@@ -250,7 +306,26 @@ const handleSensorCommand = async (device, command) => {
 
 const handleCameraCommand = async (device, command) => {
   const moduleName = device.module;
-  const cameraModule = require(`../modules/camera/${moduleName}`);
+  let cameraModule;
+  
+  // Определяем, какой модуль использовать в зависимости от типа интерфейса
+  if (device.interface_type === 'RaspberryPiCamera') {
+    try {
+      cameraModule = require(`../modules/camera/raspberryPiCamera`);
+      logger.info(`Используется модуль камеры Raspberry Pi для устройства ID=${device.id}`);
+    } catch (error) {
+      logger.error(`Модуль камеры для Raspberry Pi не найден: ${error.message}`);
+      throw new Error(`Модуль камеры для Raspberry Pi не найден.`);
+    }
+  } else {
+    try {
+      cameraModule = require(`../modules/camera/${moduleName}`);
+      logger.info(`Используется модуль камеры "${moduleName}" для устройства ID=${device.id}`);
+    } catch (error) {
+      logger.error(`Модуль камеры "${moduleName}" не найден: ${error.message}`);
+      throw new Error(`Модуль камеры "${moduleName}" не найден.`);
+    }
+  }
 
   if (command.command_type === 'getStatus') {
     try {
@@ -327,22 +402,88 @@ const handleCameraCommand = async (device, command) => {
     return;
   }
 
-  // Команда getPhoto
+  // Обработка команды getPhoto
   if (!cameraModule || typeof cameraModule.getPhoto !== 'function') {
-    throw new Error(`Модуль камеры "${moduleName}" не поддерживается или отсутствует функция getPhoto.`);
+    throw new Error(`Модуль камеры "${moduleName}" не поддерживает или отсутствует функция getPhoto.`);
   }
 
   try {
     // Передаем в модуль информацию об устройстве и его интерфейсе
-    const photo = await cameraModule.getPhoto(device, command.interface);
-    logger.info(`Фото с камеры (ID: ${device.id}): ${JSON.stringify(photo)}`);
+    const photoResult = await cameraModule.getPhoto(device, command.interface);
+    logger.info(`Фото с камеры (ID: ${device.id}): ${JSON.stringify(photoResult)}`);
+    
+    // Обрабатываем результат для сохранения фото
+    let photoData;
+    let tempFilePath;
+    
+    // Проверяем, как модуль камеры вернул данные фотографии
+    if (photoResult.buffer) {
+      // Если модуль вернул буфер с данными
+      photoData = photoResult.buffer;
+    } else if (photoResult.path && fs.existsSync(photoResult.path)) {
+      // Если модуль вернул путь к файлу
+      tempFilePath = photoResult.path;
+    } else if (photoResult.url) {
+      // Если модуль вернул URL для скачивания (например, для сетевых камер)
+      tempFilePath = path.join(os.tmpdir(), `temp_photo_${Date.now()}.jpg`);
+      const response = await fetch(photoResult.url);
+      if (!response.ok) {
+        throw new Error(`Ошибка при скачивании фото: ${response.statusText}`);
+      }
+      
+      // Сохраняем во временный файл
+      await pipeline(
+        response.body,
+        fs.createWriteStream(tempFilePath)
+      );
+    } else {
+      throw new Error('Модуль камеры не вернул данные фотографии в поддерживаемом формате');
+    }
+    
+    // Обрабатываем и сохраняем фотографию
+    const processedPhoto = await photoProcessor.processPhoto(
+      photoData || tempFilePath,
+      device.id,
+      {
+        device_name: device.name,
+        device_location: device.location,
+        interface_type: device.interface_type,
+        ...photoResult.metadata // Дополнительные метаданные от модуля камеры
+      }
+    );
+    
+    // Если использовался временный файл, удаляем его
+    if (tempFilePath && tempFilePath !== photoResult.path) {
+      fs.unlinkSync(tempFilePath);
+    }
+    
+    // Сохраняем информацию о фото в базе данных
+    const photoRecord = await Photo.create({
+      ...processedPhoto,
+      device_id: device.id,
+      command_id: command.command_id
+    });
+    
+    // Добавляем информацию о созданной фотографии в данные статуса
+    const photoInfo = {
+      photo_id: photoRecord.id,
+      filename: photoRecord.filename,
+      path: photoRecord.path,
+      thumbnail_path: photoRecord.thumbnail_path,
+      resolution: photoRecord.resolution,
+      timestamp: photoRecord.timestamp,
+      size: photoRecord.size
+    };
     
     // Сохранение успешной операции в истории с данными о фото
     await OperationHistory.create({
       device_id: device.id,
       operation_type: 'camera',
       parameters: command.parameters,
-      status_data: photo, // Сохраняем информацию о фото
+      status_data: {
+        ...photoResult,
+        photo_record: photoInfo
+      },
       success: true,
     });
   } catch (error) {

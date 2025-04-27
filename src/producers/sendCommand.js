@@ -1,18 +1,12 @@
-// src/producers/sendCommand.js
-
 const { getChannel } = require('../config/rabbitmq');
 const { v4: uuidv4 } = require('uuid');
 const logger = require('../utils/logger');
 const Device = require('../models/device');
+const Command = require('../models/command'); // Добавьте импорт модели Command
 const { getInterfaceGlobalConfig } = require('../config/interfaces');
 
 const QUEUE_NAME = 'commands_queue';
 
-/**
- * Отправка команды в очередь RabbitMQ
- * @param {Object} commandData - Объект данных команды
- * @returns {Object} Отправленная команда с добавленным UUID
- */
 const sendCommand = async (commandData) => {
   try {
     // Генерация уникального идентификатора команды, если он не задан
@@ -21,6 +15,23 @@ const sendCommand = async (commandData) => {
       ...commandData,
       timestamp: commandData.timestamp || new Date().toISOString(),
     };
+
+    // Проверяем, существует ли запись о команде в базе данных
+    const existingCommand = await Command.findOne({
+      where: { command_id: command.command_id }
+    });
+
+    // Если запись не существует, создаем ее
+    if (!existingCommand) {
+      await Command.create({
+        command_id: command.command_id,
+        device_id: command.device_id,
+        command_type: command.command_type,
+        parameters: command.parameters || {},
+        status: 'queued',
+      });
+      logger.info(`Создана запись о команде в БД: ${command.command_id}`);
+    }
 
     // Получение информации об устройстве
     const device = await Device.findByPk(command.device_id);
