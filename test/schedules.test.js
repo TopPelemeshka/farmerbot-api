@@ -27,7 +27,7 @@ describe('Schedules API', () => {
       type: 'irrigation',
       name: 'Test Irrigation',
       location: 'Test Location',
-      module: 'moduleA',
+      module: 'test_irrigation_basic',
       port: 2345,
       interface_type: 'USB', // Добавлено обязательное поле
       performance: 1000,
@@ -232,7 +232,7 @@ describe('Schedules API', () => {
           type: 'sensor',
           name: 'Periodic Sensor Test',
           location: 'Test Location',
-          module: 'moduleA',
+          module: 'test_sensor_basic',
           port: 9991,
           interface_type: 'USB', // Добавлено обязательное поле
           performance: 100,
@@ -294,7 +294,7 @@ describe('Schedules API', () => {
         type: 'lamp',
         name: 'Other Lamp',
         location: 'Other Location',
-        module: 'moduleA',
+        module: 'test_lamp_basic',
         port: 3456,
         interface_type: 'USB', // Добавлено обязательное поле
         performance: 1200,

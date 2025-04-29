@@ -36,7 +36,7 @@ describe('Statistics API', () => {
       type: 'sensor',
       name: deviceName,
       location: deviceLocation,
-      module: 'moduleA',
+      module: 'test_sensor_basic',
       port: 9999,
       interface_type: 'USB', // Добавлено обязательное поле
       performance: 1000,

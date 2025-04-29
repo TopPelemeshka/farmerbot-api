@@ -1,0 +1,139 @@
+{
+    "description": "Подключение к устройству по беспроводной сети WiFi",
+    "hasPort": false,
+    "configFields": [
+      {
+        "name": "ip_address",
+        "type": "string",
+        "description": "IP-адрес устройства",
+        "required": true,
+        "comment": "IP-адрес или доменное имя устройства в локальной сети"
+      },
+      {
+        "name": "port",
+        "type": "number",
+        "description": "Порт устройства",
+        "required": true,
+        "default": 80,
+        "min": 1,
+        "max": 65535,
+        "comment": "Сетевой порт для подключения к устройству. Обычно 80 для HTTP, 443 для HTTPS, или пользовательский порт"
+      },
+      {
+        "name": "protocol",
+        "type": "string",
+        "description": "Протокол связи",
+        "required": false,
+        "default": "http",
+        "options": ["http", "https", "mqtt", "coap", "websocket", "raw_tcp", "raw_udp"],
+        "comment": "Протокол, используемый для связи с устройством"
+      },
+      {
+        "name": "username",
+        "type": "string",
+        "description": "Имя пользователя для аутентификации",
+        "required": false,
+        "comment": "Используется для базовой HTTP-аутентификации или подключения к MQTT-брокеру"
+      },
+      {
+        "name": "password",
+        "type": "string",
+        "description": "Пароль для аутентификации",
+        "required": false,
+        "sensitive": true,
+        "comment": "Пароль для аутентификации. Не будет отображаться в логах"
+      },
+      {
+        "name": "api_key",
+        "type": "string",
+        "description": "API-ключ для устройства",
+        "required": false,
+        "sensitive": true,
+        "comment": "Многие IoT-устройства используют API-ключи вместо аутентификации по имени пользователя/паролю"
+      },
+      {
+        "name": "api_endpoint",
+        "type": "string",
+        "description": "Базовый путь API",
+        "required": false,
+        "default": "/api",
+        "comment": "Базовый путь API, например '/api/v1'"
+      },
+      {
+        "name": "request_timeout",
+        "type": "number",
+        "description": "Таймаут запроса (мс)",
+        "required": false,
+        "default": 5000,
+        "min": 100,
+        "max": 60000,
+        "comment": "Время ожидания ответа от устройства в миллисекундах"
+      },
+      {
+        "name": "retry_count",
+        "type": "number", 
+        "description": "Количество повторных попыток",
+        "required": false,
+        "default": 3,
+        "min": 0,
+        "max": 10,
+        "comment": "Количество повторных попыток при неудачном запросе"
+      },
+      {
+        "name": "device_model",
+        "type": "string",
+        "description": "Модель устройства",
+        "required": false,
+        "options": ["esp8266", "esp32", "sonoff", "tuya", "shelly", "mqtt_generic", "http_generic", "custom"],
+        "comment": "Модель устройства для автоматической настройки команд и маршрутов"
+      },
+      {
+        "name": "mqtt_topic_prefix",
+        "type": "string",
+        "description": "Префикс топика MQTT",
+        "required": false,
+        "comment": "Для MQTT-устройств: префикс, используемый в топиках (например, 'home/livingroom/')"
+      }
+    ],
+    "globalConfig": {
+      "comment": "Глобальные настройки для WiFi-интерфейса",
+      "defaultProtocol": "http",
+      "defaultPort": 80,
+      "mqttBroker": {
+        "url": "mqtt://localhost",
+        "port": 1883,
+        "username": "",
+        "password": "",
+        "client_id_prefix": "farmerbot_"
+      },
+      "httpAgent": {
+        "keepAlive": true,
+        "maxSockets": 25,
+        "timeout": 60000
+      },
+      "networkScan": {
+        "enabled": true,
+        "interval": 3600000,
+        "addressRange": "192.168.1.0/24"
+      },
+      "ssl": {
+        "verify": true,
+        "rejectUnauthorized": false,
+        "ca_path": ""
+      }
+    },
+    "comments": {
+      "general": "Настройки для устройств, доступных по WiFi. Это могут быть микроконтроллеры ESP8266/ESP32, умные устройства IoT или датчики с WiFi-интерфейсом.",
+      "security": "При подключении к устройствам через WiFi, рекомендуется использовать безопасное соединение (HTTPS) и надежные методы авторизации. Избегайте хранения паролей и API-ключей в открытом виде.",
+      "network_requirements": "Устройства должны находиться в одной сети с сервером или быть доступны через маршрутизацию. Рекомендуется использовать статические IP-адреса для устройств.",
+      "protocol_info": {
+        "http": "Самый распространенный вариант для простых устройств. Команды отправляются через HTTP GET/POST запросы.",
+        "https": "Защищенный вариант HTTP. Требует правильной настройки SSL на устройстве.",
+        "mqtt": "Легковесный протокол обмена сообщениями для IoT. Хорошо подходит для устройств с ограниченными ресурсами.",
+        "coap": "Constrained Application Protocol - упрощенный аналог HTTP для устройств с ограниченными ресурсами.",
+        "websocket": "Обеспечивает двустороннюю связь по одному TCP-соединению. Хорошо подходит для устройств, требующих постоянной связи."
+      },
+      "troubleshooting": "При проблемах с WiFi-подключением:\n1. Проверьте доступность устройства с помощью ping\n2. Убедитесь, что порты не блокируются брандмауэром\n3. Проверьте правильность учетных данных\n4. При использовании HTTPS проверьте сертификаты\n5. Для MQTT проверьте правильность топиков и разрешений",
+      "example": "Пример настройки для ESP8266 с веб-сервером: ip_address='192.168.1.100', port=80, protocol='http', api_endpoint='/api'"
+    }
+  }

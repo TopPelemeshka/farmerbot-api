@@ -24,12 +24,12 @@ describe('Sensor Data API', () => {
 
   // Создание и активация устройств перед тестами
   before(async () => {
-    // Создание устройства с moduleA
+    // Создание устройства с test_sensor_basic
     const deviceDataModuleA = {
       type: 'sensor',
-      name: 'Test Sensor ModuleA',
+      name: 'Test Sensor test_sensor_basic',
       location: 'Test Location A',
-      module: 'moduleA',
+      module: 'test_sensor_basic',
       port: 8080,
       interface_type: 'USB', // Добавлено обязательное поле
       performance: 1000,
@@ -39,13 +39,13 @@ describe('Sensor Data API', () => {
       const resA = await axios.post(`${API_URL}/devices`, deviceDataModuleA, getHeaders());
       expect(resA.status).to.equal(201);
       expect(resA.data).to.have.property('id');
-      expect(resA.data).to.have.property('name', 'Test Sensor ModuleA');
+      expect(resA.data).to.have.property('name', 'Test Sensor test_sensor_basic');
       createdDeviceIdModuleA = resA.data.id;
     } catch (error) {
-      throw new Error(`Ошибка при создании устройства moduleA: ${error.response ? error.response.data.message : error.message}`);
+      throw new Error(`Ошибка при создании устройства test_sensor_basic: ${error.response ? error.response.data.message : error.message}`);
     }
 
-    // Активация устройства с moduleA
+    // Активация устройства с test_sensor_basic
     try {
       const activateResA = await axios.patch(`${API_URL}/devices/${createdDeviceIdModuleA}/activate`, {}, getHeaders());
       expect(activateResA.status).to.equal(200);
@@ -53,15 +53,15 @@ describe('Sensor Data API', () => {
       expect(activateResA.data.device).to.have.property('is_active', true);
       expect(activateResA.data).to.have.property('message', 'Устройство активировано.');
     } catch (error) {
-      throw new Error(`Ошибка при активации устройства moduleA: ${error.response ? error.response.data.message : error.message}`);
+      throw new Error(`Ошибка при активации устройства test_sensor_basic: ${error.response ? error.response.data.message : error.message}`);
     }
 
-    // Создание устройства с moduleB
+    // Создание устройства с test_sensor_soil
     const deviceDataModuleB = {
       type: 'sensor',
-      name: 'Test Sensor ModuleB',
+      name: 'Test Sensor test_sensor_soil',
       location: 'Test Location B',
-      module: 'moduleB',
+      module: 'test_sensor_soil',
       port: 8081,
       interface_type: 'USB', // Добавлено обязательное поле
       performance: 1000,
@@ -71,13 +71,13 @@ describe('Sensor Data API', () => {
       const resB = await axios.post(`${API_URL}/devices`, deviceDataModuleB, getHeaders());
       expect(resB.status).to.equal(201);
       expect(resB.data).to.have.property('id');
-      expect(resB.data).to.have.property('name', 'Test Sensor ModuleB');
+      expect(resB.data).to.have.property('name', 'Test Sensor test_sensor_soil');
       createdDeviceIdModuleB = resB.data.id;
     } catch (error) {
-      throw new Error(`Ошибка при создании устройства moduleB: ${error.response ? error.response.data.message : error.message}`);
+      throw new Error(`Ошибка при создании устройства test_sensor_soil: ${error.response ? error.response.data.message : error.message}`);
     }
 
-    // Активация устройства с moduleB
+    // Активация устройства с test_sensor_soil
     try {
       const activateResB = await axios.patch(`${API_URL}/devices/${createdDeviceIdModuleB}/activate`, {}, getHeaders());
       expect(activateResB.status).to.equal(200);
@@ -85,7 +85,7 @@ describe('Sensor Data API', () => {
       expect(activateResB.data.device).to.have.property('is_active', true);
       expect(activateResB.data).to.have.property('message', 'Устройство активировано.');
     } catch (error) {
-      throw new Error(`Ошибка при активации устройства moduleB: ${error.response ? error.response.data.message : error.message}`);
+      throw new Error(`Ошибка при активации устройства test_sensor_soil: ${error.response ? error.response.data.message : error.message}`);
     }
 
     // Опционально: Ждём некоторое время, чтобы модули могли инициализировать устройства
@@ -108,7 +108,7 @@ describe('Sensor Data API', () => {
 
   // Тесты для получения данных сенсора
   describe('POST /devices/:id/commands and GET /devices/:id/sensorData', () => {
-    it('should retrieve sensor data for device with moduleA', async () => {
+    it('should retrieve sensor data for device with test_sensor_basic', async () => {
       // Отправка команды getData
       const commandData = {
         command_type: 'getData',
@@ -119,7 +119,7 @@ describe('Sensor Data API', () => {
       expect(commandResponse.data).to.have.property('message', 'Команда отправлена.');
     });
 
-    it('should retrieve sensor data for device with moduleB', async () => {
+    it('should retrieve sensor data for device with test_sensor_soil', async () => {
       // Отправка команды getData
       const commandData = {
         command_type: 'getData',

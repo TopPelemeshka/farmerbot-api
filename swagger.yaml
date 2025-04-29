@@ -3,30 +3,49 @@ info:
   title: FarmerBot API
   version: 1.0.0
   description: |
-    API для управления фермер-ботом.
+    # API для управления умной теплицей
+    
+    Данное API предоставляет возможности для управления устройствами умной теплицы: датчиками, камерами, системами полива, 
+    вентиляцией, освещением и манипуляторами. Позволяет настраивать расписания для автоматизации работы теплицы, собирать статистику 
+    с датчиков и получать фотоснимки с камер наблюдения.
 
-    **Авторизация по ролям:**
-    - `admin`: Полный доступ, включая добавление/удаление устройств, управление ключами и расписаниями.
-    - `management`: Может создавать, редактировать и удалять устройства, расписания, отправлять команды, но не управлять ключами.
-    - `read_only`: Только чтение (GET-запросы), может просматривать устройства, расписания и статистику.
-
-    Для всех запросов требуется заголовок `x-api-key` с действительным ключом.
-    Если роль ключа не подходит для запрашиваемого действия, будет возвращён `403 Forbidden`.
+    ## Авторизация и права доступа
+    Все запросы требуют заголовок `x-api-key` с действительным API-ключом. Роли доступа:
+    
+    - **admin**: Полный доступ ко всему API, включая управление API-ключами 
+    - **management**: Создание и редактирование устройств, отправка команд, но без доступа к управлению API-ключами
+    - **read_only**: Только чтение данных (только GET-запросы)
+    
+    Если роль ключа не подходит для запрашиваемого действия, будет возвращен ответ `403 Forbidden`.
+    
+    ## Основные группы маршрутов
+    
+    - `/api/devices` - Управление устройствами (датчики, камеры, лампы и т.д.)
+    - `/api/photos` - Управление фотографиями с камер наблюдения
+    - `/api/statistics` - Получение статистики с датчиков
+    - `/api/storage` - Управление хранилищем фотографий
+    - `/api/keys` - Управление API-ключами
 servers:
   - url: http://localhost:3000
+    description: Локальный сервер разработки
 security:
   - ApiKeyAuth: []
 paths:
-
   /api/storage:
     get:
       summary: Получить информацию о состоянии хранилища фотографий
-      description: Возвращает статистику хранилища фотографий. Доступно для ролей `admin`, `management`, `read_only`.
+      description: |
+        Возвращает подробную статистику хранилища фотографий, включая общее количество фотографий, 
+        занимаемое место, свободное место на диске, настройки хранения и другие метрики.
+        
+        Эта информация полезна для мониторинга использования дискового пространства и планирования очистки.
       security:
         - ApiKeyAuth: []
+      tags:
+        - Хранилище
       responses:
         '200':
-          description: Информация о хранилище
+          description: Информация о хранилище успешно получена
           content:
             application/json:
               schema:
@@ -63,6 +82,25 @@ paths:
                         description: Процент использованного места
                   settings:
                     $ref: '#/components/schemas/StorageSettings'
+              example:
+                totalCount: 156
+                totalSizeMB: "235.45"
+                avgSizeMB: "1.51"
+                oldestPhoto: "2024-04-15T08:30:45Z"
+                newestPhoto: "2024-04-25T16:22:10Z"
+                diskSpace:
+                  freeSpaceMB: "4582.25"
+                  totalSpaceMB: "15000.00"
+                  usedPercentage: "69.5"
+                settings:
+                  PHOTOS_DIR: "uploads/photos"
+                  MIN_FREE_SPACE_MB: 500
+                  WARNING_THRESHOLD_MB: 1000
+                  CLEANUP_THRESHOLD_PERCENT: 90
+                  MAX_PHOTO_AGE_DAYS: 30
+                  CLEANUP_BATCH_SIZE: 50
+                  CLEANUP_STRATEGY: "oldest_first"
+                  AUTO_CLEANUP_ENABLED: true
         '401':
           description: Недействительный или отсутствующий API-ключ
         '403':
@@ -71,34 +109,71 @@ paths:
   /api/storage/settings:
     get:
       summary: Получить настройки хранилища фотографий
-      description: Возвращает текущие настройки хранилища. Доступно для ролей `admin`, `management`.
+      description: |
+        Возвращает текущие настройки хранилища фотографий, включая путь хранения, 
+        пороги для автоматической очистки и стратегию очистки.
       security:
         - ApiKeyAuth: []
+      tags:
+        - Хранилище
       responses:
         '200':
-          description: Настройки хранилища
+          description: Настройки хранилища успешно получены
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/StorageSettings'
+                type: object
+                properties:
+                  settings:
+                    $ref: '#/components/schemas/StorageSettings'
+                  config_file:
+                    type: string
+                    description: Путь к файлу конфигурации
+                  file_exists:
+                    type: boolean
+                    description: Существует ли файл конфигурации
+              example:
+                settings:
+                  PHOTOS_DIR: "uploads/photos"
+                  MIN_FREE_SPACE_MB: 500
+                  WARNING_THRESHOLD_MB: 1000
+                  CLEANUP_THRESHOLD_PERCENT: 90
+                  MAX_PHOTO_AGE_DAYS: 30
+                  CLEANUP_BATCH_SIZE: 50
+                  CLEANUP_STRATEGY: "oldest_first"
+                  AUTO_CLEANUP_ENABLED: true
+                config_file: "/home/user/farmerbot-api/configs/storage.json"
+                file_exists: true
         '401':
           description: Недействительный или отсутствующий API-ключ
         '403':
           description: Недостаточно прав для данного действия
     put:
       summary: Обновить настройки хранилища фотографий
-      description: Обновляет настройки хранилища. Доступно только для роли `admin`.
+      description: |
+        Обновляет настройки хранилища фотографий. Позволяет изменить параметры автоматической очистки, 
+        пороги свободного места и другие опции. Обновленные настройки сохраняются в конфигурационный файл.
+        
+        Необходима роль `admin`.
       security:
         - ApiKeyAuth: []
+      tags:
+        - Хранилище
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/StorageSettingsUpdate'
+            example:
+              MIN_FREE_SPACE_MB: 800
+              WARNING_THRESHOLD_MB: 1500
+              CLEANUP_THRESHOLD_PERCENT: 85
+              MAX_PHOTO_AGE_DAYS: 60
+              AUTO_CLEANUP_ENABLED: true
       responses:
         '200':
-          description: Настройки обновлены
+          description: Настройки успешно обновлены
           content:
             application/json:
               schema:
@@ -106,11 +181,44 @@ paths:
                 properties:
                   message:
                     type: string
-                    example: Настройки хранилища обновлены
+                    example: Настройки хранилища обновлены и сохранены в конфигурационный файл
                   settings:
                     $ref: '#/components/schemas/StorageSettings'
+                  config_file:
+                    type: string
+                    description: Путь к конфигурационному файлу
+              example:
+                message: "Настройки хранилища обновлены и сохранены в конфигурационный файл"
+                settings:
+                  PHOTOS_DIR: "uploads/photos"
+                  MIN_FREE_SPACE_MB: 800
+                  WARNING_THRESHOLD_MB: 1500
+                  CLEANUP_THRESHOLD_PERCENT: 85
+                  MAX_PHOTO_AGE_DAYS: 60
+                  CLEANUP_BATCH_SIZE: 50
+                  CLEANUP_STRATEGY: "oldest_first"
+                  AUTO_CLEANUP_ENABLED: true
+                config_file: "/home/user/farmerbot-api/configs/storage.json"
         '400':
           description: Ошибка валидации данных
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        msg:
+                          type: string
+                        param:
+                          type: string
+              example:
+                errors:
+                  - msg: "Минимальное свободное место должно быть числом не менее 50 МБ"
+                    param: "MIN_FREE_SPACE_MB"
         '401':
           description: Недействительный или отсутствующий API-ключ
         '403':
@@ -119,9 +227,17 @@ paths:
   /api/storage/cleanup:
     post:
       summary: Запустить ручную очистку хранилища фотографий
-      description: Выполняет очистку хранилища фотографий вручную. Доступно для ролей `admin`, `management`.
+      description: |
+        Выполняет ручную очистку хранилища фотографий по заданным параметрам. 
+        По умолчанию удаляет старые фотографии в соответствии с настройками хранилища.
+        
+        Можно указать целевое свободное место (targetSpaceMB) и количество фотографий для удаления за один цикл (batchSize).
+        
+        Доступно только для ролей `admin` и `management`.
       security:
         - ApiKeyAuth: []
+      tags:
+        - Хранилище
       requestBody:
         required: false
         content:
@@ -131,13 +247,16 @@ paths:
               properties:
                 targetSpaceMB:
                   type: integer
-                  description: Целевое свободное место в МБ
+                  description: Целевое свободное место в МБ после очистки
                 batchSize:
                   type: integer
-                  description: Количество фотографий для удаления за раз
+                  description: Количество фотографий для удаления за один цикл очистки
+            example:
+              targetSpaceMB: 1500
+              batchSize: 100
       responses:
         '200':
-          description: Очистка выполнена
+          description: Очистка выполнена успешно
           content:
             application/json:
               schema:
@@ -154,6 +273,13 @@ paths:
                     type: number
                   spaceFreed:
                     type: number
+              example:
+                message: "Очистка выполнена успешно"
+                photosDeleted: 42
+                spaceBefore: 328.76
+                spaceAfter: 1583.24
+                spaceFreed: 1254.48
+                sizeFreedAccordingToDb: 1255.32
         '401':
           description: Недействительный или отсутствующий API-ключ
         '403':
@@ -162,12 +288,20 @@ paths:
   /api/storage/check:
     get:
       summary: Проверить свободное место на диске
-      description: Выполняет проверку свободного места на диске. Доступно для ролей `admin`, `management`, `read_only`.
+      description: |
+        Выполняет проверку свободного места на диске и возвращает текущее состояние,
+        включая статус (ok, warning, critical), свободное и занятое место, а также указание,
+        будет ли запущена автоматическая очистка.
+        
+        Эту команду можно использовать для мониторинга дискового пространства перед выполнением
+        операций, требующих большого объема данных.
       security:
         - ApiKeyAuth: []
+      tags:
+        - Хранилище
       responses:
         '200':
-          description: Информация о свободном месте
+          description: Проверка выполнена успешно
           content:
             application/json:
               schema:
@@ -188,21 +322,44 @@ paths:
                     type: boolean
                   willTriggerCleanup:
                     type: boolean
+              example:
+                status: "warning"
+                message: "Мало свободного места: 876.45 МБ"
+                freeSpace: "876.45"
+                totalSpace: "15000.00"
+                usedPercentage: "94.2"
+                autoCleanupEnabled: true
+                willTriggerCleanup: false
         '401':
           description: Недействительный или отсутствующий API-ключ
         '403':
           description: Недостаточно прав для данного действия
-
+        '500':
+          description: Внутренняя ошибка сервера
+          content:
+            application/json:
+              example:
+                message: "Ошибка при проверке свободного места на диске."
+                error: "Error checking disk space: Permission denied"
+                status: "error"
 
   /api/devices/webcams:
     get:
       summary: Получить список доступных USB веб-камер
-      description: Возвращает список USB веб-камер, подключенных к системе. Доступно для ролей `admin`, `management`, `read_only`.
+      description: |
+        Возвращает список USB веб-камер, подключенных к системе, включая их статус, поддерживаемые
+        разрешения и форматы. Если камера уже зарегистрирована в системе как устройство, 
+        возвращается дополнительная информация о соответствующем устройстве.
+        
+        Эту информацию можно использовать для добавления новых камер в систему.
       security:
         - ApiKeyAuth: []
+      tags:
+        - Устройства
+        - Камеры
       responses:
         '200':
-          description: Список веб-камер
+          description: Список веб-камер успешно получен
           content:
             application/json:
               schema:
@@ -224,12 +381,13 @@ paths:
                           description: Название камеры в системе
                         is_connected:
                           type: boolean
-                          description: Подключена ли камера
+                          description: Подключена ли камера физически
                         is_registered:
                           type: boolean
-                          description: Зарегистрирована ли камера в системе
+                          description: Зарегистрирована ли камера в системе как устройство
                         device_id:
                           type: string
+                          format: uuid
                           description: ID устройства, если камера зарегистрирована
                         device_name:
                           type: string
@@ -240,18 +398,115 @@ paths:
                         is_active:
                           type: boolean
                           description: Активна ли камера, если она зарегистрирована
+                        supported_resolutions:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              width:
+                                type: integer
+                              height:
+                                type: integer
+                              name:
+                                type: string
+                        supported_formats:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              format:
+                                type: string
+                              mime:
+                                type: string
+                              quality:
+                                type: boolean
+                  api_version:
+                    type: string
+                  timestamp:
+                    type: string
+                    format: date-time
+              example:
+                total: 2
+                cameras:
+                  - index: 0
+                    name: "HD Pro Webcam C920"
+                    is_connected: true
+                    is_registered: true
+                    device_id: "550e8400-e29b-41d4-a716-446655440000"
+                    device_name: "Камера основная"
+                    device_location: "Теплица №1"
+                    is_active: true
+                    supported_resolutions:
+                      - width: 640
+                        height: 480
+                        name: "VGA (640x480)"
+                      - width: 1280
+                        height: 720
+                        name: "HD (1280x720)"
+                      - width: 1920
+                        height: 1080
+                        name: "Full HD (1920x1080)"
+                    supported_formats:
+                      - format: "JPEG"
+                        mime: "image/jpeg"
+                        quality: true
+                      - format: "PNG"
+                        mime: "image/png"
+                        quality: false
+                    current_config:
+                      resolution: "1280x720"
+                      quality: 90
+                      format: "JPEG"
+                      delay: 5
+                  - index: 1
+                    name: "USB Camera"
+                    is_connected: true
+                    is_registered: false
+                    supported_resolutions:
+                      - width: 640
+                        height: 480
+                        name: "VGA (640x480)"
+                      - width: 1280
+                        height: 720
+                        name: "HD (1280x720)"
+                    supported_formats:
+                      - format: "JPEG"
+                        mime: "image/jpeg"
+                        quality: true
+                      - format: "PNG"
+                        mime: "image/png"
+                        quality: false
+                    default_config:
+                      resolution: "1280x720"
+                      format: "JPEG"
+                      quality: 90
+                      delay: 5
+                api_version: "1.2"
+                timestamp: "2024-04-25T14:28:33Z"
         '401':
           description: Недействительный или отсутствующий API-ключ
         '403':
           description: Недостаточно прав для данного действия
-
+        '500':
+          description: Внутренняя ошибка сервера
+          content:
+            application/json:
+              example:
+                message: "Внутренняя ошибка сервера."
 
   /api/photos:
     get:
       summary: Получить список фотографий с пагинацией и фильтрацией
-      description: Доступно для ролей `admin`, `management`, `read_only`.
+      description: |
+        Возвращает список фотографий с поддержкой пагинации, фильтрации по устройству и диапазону дат,
+        а также различными вариантами сортировки.
+        
+        Каждая фотография в списке содержит метаданные и ссылки на полную версию, миниатюру
+        и изображение среднего размера.
       security:
         - ApiKeyAuth: []
+      tags:
+        - Фотографии
       parameters:
         - in: query
           name: page
@@ -273,19 +528,19 @@ paths:
           schema:
             type: string
             format: uuid
-          description: Фильтр по ID устройства
+          description: Фильтр по ID устройства (камеры)
         - in: query
           name: start_date
           schema:
             type: string
             format: date-time
-          description: Начальная дата (ISO8601)
+          description: Начальная дата для фильтрации (ISO8601)
         - in: query
           name: end_date
           schema:
             type: string
             format: date-time
-          description: Конечная дата (ISO8601)
+          description: Конечная дата для фильтрации (ISO8601)
         - in: query
           name: sort
           schema:
@@ -295,7 +550,7 @@ paths:
           description: Сортировка (по умолчанию по дате создания - сначала новые)
       responses:
         '200':
-          description: Список фотографий
+          description: Список фотографий успешно получен
           content:
             application/json:
               schema:
@@ -303,18 +558,76 @@ paths:
                 properties:
                   total:
                     type: integer
+                    description: Общее количество фотографий с учетом фильтров
                   page:
                     type: integer
+                    description: Текущая страница
                   limit:
                     type: integer
+                    description: Количество элементов на странице
                   total_pages:
                     type: integer
+                    description: Общее количество страниц
                   photos:
                     type: array
                     items:
                       $ref: '#/components/schemas/PhotoListItem'
+              example:
+                total: 156
+                page: 1
+                limit: 20
+                total_pages: 8
+                photos:
+                  - id: "550e8400-e29b-41d4-a716-446655440001"
+                    device:
+                      id: "550e8400-e29b-41d4-a716-446655440000"
+                      name: "Камера основная"
+                      location: "Теплица №1"
+                      type: "camera"
+                    filename: "raspi_cam_2024-04-25T14-28-33.jpg"
+                    size: 1254890
+                    resolution: "1280x720"
+                    format: "JPEG"
+                    description: "Ежедневный снимок состояния растений"
+                    timestamp: "2024-04-25T14:28:33Z"
+                    thumbnail_url: "http://localhost:3000/api/photos/550e8400-e29b-41d4-a716-446655440001/thumbnail"
+                    medium_url: "http://localhost:3000/api/photos/550e8400-e29b-41d4-a716-446655440001/medium"
+                    full_url: "http://localhost:3000/api/photos/550e8400-e29b-41d4-a716-446655440001/view"
+                  - id: "550e8400-e29b-41d4-a716-446655440002"
+                    device:
+                      id: "550e8400-e29b-41d4-a716-446655440000"
+                      name: "Камера основная"
+                      location: "Теплица №1"
+                      type: "camera"
+                    filename: "raspi_cam_2024-04-25T12-00-00.jpg"
+                    size: 1345678
+                    resolution: "1280x720"
+                    format: "JPEG"
+                    description: null
+                    timestamp: "2024-04-25T12:00:00Z"
+                    thumbnail_url: "http://localhost:3000/api/photos/550e8400-e29b-41d4-a716-446655440002/thumbnail"
+                    medium_url: "http://localhost:3000/api/photos/550e8400-e29b-41d4-a716-446655440002/medium"
+                    full_url: "http://localhost:3000/api/photos/550e8400-e29b-41d4-a716-446655440002/view"
         '400':
           description: Ошибка в параметрах запроса
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        msg:
+                          type: string
+                        param:
+                          type: string
+              example:
+                errors:
+                  - msg: "limit должен быть числом от 1 до 100"
+                    param: "limit"
         '401':
           description: Недействительный или отсутствующий API-ключ
         '403':
@@ -323,9 +636,13 @@ paths:
   /api/photos/{photoId}:
     get:
       summary: Получить метаданные фотографии
-      description: Доступно для ролей `admin`, `management`, `read_only`.
+      description: |
+        Возвращает полные метаданные конкретной фотографии, включая информацию об устройстве (камере),
+        технические характеристики и ссылки на различные версии изображения (полноразмерное, миниатюра, среднее).
       security:
         - ApiKeyAuth: []
+      tags:
+        - Фотографии
       parameters:
         - in: path
           name: photoId
@@ -336,22 +653,56 @@ paths:
           description: ID фотографии
       responses:
         '200':
-          description: Метаданные фотографии
+          description: Метаданные фотографии успешно получены
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/PhotoDetails'
+              example:
+                id: "550e8400-e29b-41d4-a716-446655440001"
+                device:
+                  id: "550e8400-e29b-41d4-a716-446655440000"
+                  name: "Камера основная"
+                  location: "Теплица №1"
+                  type: "camera"
+                filename: "raspi_cam_2024-04-25T14-28-33.jpg"
+                size: 1254890
+                resolution: "1280x720"
+                format: "JPEG"
+                description: "Ежедневный снимок состояния растений"
+                timestamp: "2024-04-25T14:28:33Z"
+                metadata:
+                  device_name: "Камера основная"
+                  device_type: "camera"
+                  camera_index: 0
+                  camera_name: "HD Pro Webcam C920"
+                  interface_type: "USB"
+                  platform: "linux"
+                  created_at: "2024-04-25T14:28:33Z"
+                  method: "FFmpeg"
+                  capture_delay: 0
+                thumbnail_url: "http://localhost:3000/api/photos/550e8400-e29b-41d4-a716-446655440001/thumbnail"
+                medium_url: "http://localhost:3000/api/photos/550e8400-e29b-41d4-a716-446655440001/medium"
+                full_url: "http://localhost:3000/api/photos/550e8400-e29b-41d4-a716-446655440001/view"
         '404':
           description: Фотография не найдена
+          content:
+            application/json:
+              example:
+                message: "Фотография не найдена."
         '401':
           description: Недействительный или отсутствующий API-ключ
         '403':
           description: Недостаточно прав для данного действия
     delete:
       summary: Удалить фотографию
-      description: Доступно для ролей `admin`, `management`.
+      description: |
+        Удаляет фотографию и все связанные с ней файлы (оригинал, миниатюру, версию среднего размера).
+        Доступно только для ролей `admin` и `management`.
       security:
         - ApiKeyAuth: []
+      tags:
+        - Фотографии
       parameters:
         - in: path
           name: photoId
@@ -362,7 +713,7 @@ paths:
           description: ID фотографии
       responses:
         '200':
-          description: Фотография удалена
+          description: Фотография успешно удалена
           content:
             application/json:
               schema:
@@ -371,19 +722,33 @@ paths:
                   message:
                     type: string
                     example: Фотография успешно удалена.
+              example:
+                message: "Фотография успешно удалена."
         '404':
           description: Фотография не найдена
+          content:
+            application/json:
+              example:
+                message: "Фотография не найдена."
         '401':
           description: Недействительный или отсутствующий API-ключ
         '403':
           description: Недостаточно прав для данного действия
+          content:
+            application/json:
+              example:
+                message: "Недостаточно прав для данного действия."
 
   /api/photos/{photoId}/view:
     get:
       summary: Просмотр полноразмерной фотографии
-      description: Доступно для ролей `admin`, `management`, `read_only`.
+      description: |
+        Возвращает полноразмерное изображение в формате JPEG.
+        Этот маршрут возвращает непосредственно бинарные данные изображения, а не JSON.
       security:
         - ApiKeyAuth: []
+      tags:
+        - Фотографии
       parameters:
         - in: path
           name: photoId
@@ -394,7 +759,7 @@ paths:
           description: ID фотографии
       responses:
         '200':
-          description: Изображение в формате JPEG
+          description: Полноразмерное изображение в формате JPEG
           content:
             image/jpeg:
               schema:
@@ -402,6 +767,10 @@ paths:
                 format: binary
         '404':
           description: Фотография не найдена
+          content:
+            application/json:
+              example:
+                message: "Фотография не найдена." 
         '401':
           description: Недействительный или отсутствующий API-ключ
         '403':
@@ -410,9 +779,13 @@ paths:
   /api/photos/{photoId}/thumbnail:
     get:
       summary: Просмотр миниатюры фотографии
-      description: Доступно для ролей `admin`, `management`, `read_only`.
+      description: |
+        Возвращает миниатюру изображения в формате JPEG (обычно размером 150x150 пикселей).
+        Этот маршрут возвращает непосредственно бинарные данные изображения, а не JSON.
       security:
         - ApiKeyAuth: []
+      tags:
+        - Фотографии
       parameters:
         - in: path
           name: photoId
@@ -430,7 +803,11 @@ paths:
                 type: string
                 format: binary
         '404':
-          description: Фотография не найдена
+          description: Фотография или миниатюра не найдена
+          content:
+            application/json:
+              example:
+                message: "Файл миниатюры не найден."
         '401':
           description: Недействительный или отсутствующий API-ключ
         '403':
@@ -439,9 +816,13 @@ paths:
   /api/photos/{photoId}/medium:
     get:
       summary: Просмотр изображения среднего размера
-      description: Доступно для ролей `admin`, `management`, `read_only`.
+      description: |
+        Возвращает изображение среднего размера в формате JPEG (обычно до 800 пикселей по наибольшей стороне).
+        Этот маршрут возвращает непосредственно бинарные данные изображения, а не JSON.
       security:
         - ApiKeyAuth: []
+      tags:
+        - Фотографии
       parameters:
         - in: path
           name: photoId
@@ -459,7 +840,11 @@ paths:
                 type: string
                 format: binary
         '404':
-          description: Фотография не найдена
+          description: Фотография или версия среднего размера не найдена
+          content:
+            application/json:
+              example:
+                message: "Файл изображения среднего размера не найден."
         '401':
           description: Недействительный или отсутствующий API-ключ
         '403':
@@ -468,9 +853,15 @@ paths:
   /api/photos/{photoId}/description:
     patch:
       summary: Обновление описания фотографии
-      description: Доступно для ролей `admin`, `management`.
+      description: |
+        Обновляет описание фотографии. Позволяет добавить или изменить текстовое описание
+        для конкретной фотографии.
+        
+        Доступно только для ролей `admin` и `management`.
       security:
         - ApiKeyAuth: []
+      tags:
+        - Фотографии
       parameters:
         - in: path
           name: photoId
@@ -491,9 +882,11 @@ paths:
                 description:
                   type: string
                   description: Новое описание фотографии
+            example:
+              description: "Ежедневный снимок состояния растений. Заметно активное цветение."
       responses:
         '200':
-          description: Описание фотографии обновлено
+          description: Описание фотографии успешно обновлено
           content:
             application/json:
               schema:
@@ -507,21 +900,51 @@ paths:
                     properties:
                       id:
                         type: string
+                        format: uuid
                       description:
                         type: string
+              example:
+                message: "Описание фотографии обновлено."
+                photo:
+                  id: "550e8400-e29b-41d4-a716-446655440001"
+                  description: "Ежедневный снимок состояния растений. Заметно активное цветение."
+        '400':
+          description: Отсутствует обязательное поле description
+          content:
+            application/json:
+              example:
+                errors:
+                  - msg: "description обязателен и должен быть строкой."
+                    param: "description"
         '404':
           description: Фотография не найдена
+          content:
+            application/json:
+              example:
+                message: "Фотография не найдена."
         '401':
           description: Недействительный или отсутствующий API-ключ
         '403':
           description: Недостаточно прав для данного действия
+          content:
+            application/json:
+              example:
+                message: "Недостаточно прав для данного действия."
 
   /api/devices/{id}/photos:
     get:
       summary: Получить список фотографий для конкретной камеры
-      description: Доступно для ролей `admin`, `management`, `read_only`.
+      description: |
+        Возвращает список фотографий, полученных с конкретной камеры, с поддержкой пагинации
+        и различными вариантами сортировки.
+        
+        В случае успеха возвращает информацию об устройстве (камере) и список фотографий.
       security:
         - ApiKeyAuth: []
+      tags:
+        - Фотографии
+        - Устройства
+        - Камеры
       parameters:
         - in: path
           name: id
@@ -554,7 +977,7 @@ paths:
           description: Сортировка (по умолчанию по дате создания - сначала новые)
       responses:
         '200':
-          description: Список фотографий для устройства
+          description: Список фотографий для устройства успешно получен
           content:
             application/json:
               schema:
@@ -564,66 +987,236 @@ paths:
                     $ref: '#/components/schemas/DeviceBasic'
                   total:
                     type: integer
+                    description: Общее количество фотографий с этого устройства
                   page:
                     type: integer
+                    description: Текущая страница
                   limit:
                     type: integer
+                    description: Количество элементов на странице
                   total_pages:
                     type: integer
+                    description: Общее количество страниц
                   photos:
                     type: array
                     items:
                       $ref: '#/components/schemas/PhotoListItem'
+              example:
+                device:
+                  id: "550e8400-e29b-41d4-a716-446655440000"
+                  name: "Камера основная"
+                  location: "Теплица №1"
+                  type: "camera"
+                total: 42
+                page: 1
+                limit: 20
+                total_pages: 3
+                photos:
+                  - id: "550e8400-e29b-41d4-a716-446655440001"
+                    filename: "raspi_cam_2024-04-25T14-28-33.jpg"
+                    size: 1254890
+                    resolution: "1280x720"
+                    format: "JPEG"
+                    description: "Ежедневный снимок состояния растений"
+                    timestamp: "2024-04-25T14:28:33Z"
+                    thumbnail_url: "http://localhost:3000/api/photos/550e8400-e29b-41d4-a716-446655440001/thumbnail"
+                    medium_url: "http://localhost:3000/api/photos/550e8400-e29b-41d4-a716-446655440001/medium"
+                    full_url: "http://localhost:3000/api/photos/550e8400-e29b-41d4-a716-446655440001/view"
+                  - id: "550e8400-e29b-41d4-a716-446655440002"
+                    filename: "raspi_cam_2024-04-25T12-00-00.jpg"
+                    size: 1345678
+                    resolution: "1280x720"
+                    format: "JPEG"
+                    description: null
+                    timestamp: "2024-04-25T12:00:00Z"
+                    thumbnail_url: "http://localhost:3000/api/photos/550e8400-e29b-41d4-a716-446655440002/thumbnail"
+                    medium_url: "http://localhost:3000/api/photos/550e8400-e29b-41d4-a716-446655440002/medium"
+                    full_url: "http://localhost:3000/api/photos/550e8400-e29b-41d4-a716-446655440002/view"
         '400':
-          description: Устройство не является камерой или ошибка в параметрах запроса
+          description: Ошибка в параметрах запроса или устройство не является камерой
+          content:
+            application/json:
+              example:
+                message: "Устройство не является камерой."
         '404':
           description: Устройство не найдено
+          content:
+            application/json:
+              example:
+                message: "Устройство не найдено."
         '401':
           description: Недействительный или отсутствующий API-ключ
         '403':
           description: Недостаточно прав для данного действия
 
-
-
   /api/devices:
     get:
       summary: Получить все устройства
-      description: Доступно для ролей `admin`, `management`, `read_only`.
+      description: |
+        Возвращает полный список всех зарегистрированных устройств в системе.
+        
+        Для каждого устройства включается основная информация (ID, тип, название, местоположение),
+        а также технические параметры (порт, интерфейс, модуль, производительность и т.д.).
+        
+        Доступно для всех аутентифицированных ролей.
       security:
         - ApiKeyAuth: []
+      tags:
+        - Устройства
       responses:
         '200':
-          description: Список устройств
+          description: Список устройств успешно получен
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: '#/components/schemas/Device'
+              example:
+                - id: "550e8400-e29b-41d4-a716-446655440000"
+                  type: "camera"
+                  name: "Камера основная"
+                  location: "Теплица №1"
+                  module: "usbWebcam"
+                  is_active: true
+                  port: null
+                  interface_type: "USB"
+                  interface_config:
+                    deviceIndex: 0
+                    resolution: "1280x720"
+                    quality: 90
+                    format: "JPEG"
+                    delay: 5
+                  performance: null
+                  createdAt: "2024-04-15T08:30:00Z"
+                  updatedAt: "2024-04-25T14:00:00Z"
+                - id: "550e8400-e29b-41d4-a716-446655440003"
+                  type: "sensor"
+                  name: "Датчик температуры и влажности"
+                  location: "Теплица №1, полка 2"
+                  module: "arduino_dht"
+                  is_active: true
+                  port: 3
+                  interface_type: "COM"
+                  interface_config:
+                    com_port: "COM3"
+                    baud_rate: 9600
+                    data_bits: 8
+                    parity: "none"
+                    stop_bits: 1
+                  performance: null
+                  createdAt: "2024-04-15T09:45:00Z"
+                  updatedAt: "2024-04-15T09:45:00Z"
         '401':
           description: Недействительный или отсутствующий API-ключ
         '403':
           description: Недостаточно прав для данного действия
     post:
       summary: Создать новое устройство
-      description: Доступно для ролей `admin`, `management`.
+      description: |
+        Создает новое устройство в системе. Требуется указать тип устройства, название, местоположение и используемый модуль.
+        
+        В зависимости от типа устройства могут потребоваться дополнительные параметры,
+        например, для систем освещения, вентиляции или полива необходимо указать производительность.
+        
+        Для каждого типа интерфейса (USB, COM, GPIO и т.д.) требуется соответствующая конфигурация.
+        
+        Доступно только для ролей `admin` и `management`.
       security:
         - ApiKeyAuth: []
+      tags:
+        - Устройства
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/NewDevice'
+            examples:
+              camera:
+                summary: Добавление камеры
+                value:
+                  type: "camera"
+                  name: "Камера основная"
+                  location: "Теплица №1"
+                  module: "usbWebcam"
+                  interface_type: "USB"
+                  interface_config:
+                    deviceIndex: 0
+                    resolution: "1280x720"
+                    quality: 90
+                    format: "JPEG"
+                    delay: 5
+              sensor:
+                summary: Добавление датчика по COM-порту
+                value:
+                  type: "sensor"
+                  name: "Датчик температуры и влажности"
+                  location: "Теплица №1, полка 2"
+                  module: "arduino_dht"
+                  interface_type: "COM"
+                  interface_config:
+                    com_port: "COM3"
+                    baud_rate: 9600
+                    data_bits: 8
+                    parity: "none"
+                    stop_bits: 1
+              lamp:
+                summary: Добавление лампы с поддержкой ШИМ
+                value:
+                  type: "lamp"
+                  name: "Лампа 1"
+                  location: "Теплица №1, верхний ярус"
+                  module: "moduleA"
+                  performance: 100
+                  interface_type: "GPIO"
+                  port: 18
+                  interface_config:
+                    pin_mode: "pwm"
       responses:
         '201':
-          description: Устройство создано
+          description: Устройство успешно создано
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Device'
+              example:
+                id: "550e8400-e29b-41d4-a716-446655440010"
+                type: "camera"
+                name: "Камера основная"
+                location: "Теплица №1"
+                module: "usbWebcam"
+                is_active: false
+                port: null
+                interface_type: "USB"
+                interface_config:
+                  deviceIndex: 0
+                  resolution: "1280x720"
+                  quality: 90
+                  format: "JPEG"
+                  delay: 5
+                performance: null
+                createdAt: "2024-04-25T14:28:33Z"
+                updatedAt: "2024-04-25T14:28:33Z"
         '400':
           description: Ошибка валидации данных
+          content:
+            application/json:
+              examples:
+                invalid_type:
+                  summary: Недопустимый тип устройства
+                  value:
+                    errors:
+                      - msg: "Недопустимое значение"
+                        param: "type"
+                        location: "body"
+                        value: "unknown_device"
+                missing_performance:
+                  summary: Отсутствует обязательный параметр
+                  value:
+                    errors:
+                      - msg: "Поле \"performance\" обязательно для устройства типа \"lamp\"."
+                        param: "performance"
         '401':
           description: Недействительный или отсутствующий API-ключ
         '403':
@@ -632,15 +1225,21 @@ paths:
   /api/devices/{id}:
     delete:
       summary: Удалить устройство
-      description: Доступно для ролей `admin`, `management`.
+      description: |
+        Удаляет устройство из системы вместе со всеми связанными расписаниями.
+        
+        Доступно только для ролей `admin` и `management`.
       security:
         - ApiKeyAuth: []
+      tags:
+        - Устройства
       parameters:
         - in: path
           name: id
           required: true
           schema:
             type: string
+            format: uuid
           description: ID устройства
       responses:
         '200':
@@ -653,200 +1252,390 @@ paths:
                   message:
                     type: string
                     example: Устройство успешно удалено.
+              example:
+                message: "Устройство успешно удалено."
         '404':
           description: Устройство не найдено
+          content:
+            application/json:
+              example:
+                message: "Устройство не найдено."
         '401':
           description: Недействительный или отсутствующий API-ключ
         '403':
           description: Недостаточно прав для данного действия
 
-/api/devices/{id}/status:
-  get:
-    summary: Получение последнего статуса устройства
-    description: Возвращает последний статус указанного устройства. Доступно для ролей `admin`, `management`, `read_only`.
-    security:
-      - ApiKeyAuth: []
-    parameters:
-      - in: path
-        name: id
-        schema:
-          type: string
-          format: uuid
-        required: true
-        description: ID устройства
-    responses:
-      '200':
-        description: Статус устройства
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                device_id:
-                  type: string
-                  format: uuid
-                device_name:
-                  type: string
-                device_type:
-                  type: string
-                timestamp:
-                  type: string
-                  format: date-time
-                status:
-                  type: object
-                operation_type:
-                  type: string
-      '404':
-        description: Устройство не найдено или статус устройства не найден
-      '401':
-        description: Недействительный или отсутствующий API-ключ
-      '403':
-        description: Недостаточно прав для данного действия
-
-/api/devices/{id}/history:
-  get:
-    summary: Получение истории операций устройства
-    description: Возвращает историю операций для указанного устройства с пагинацией. Доступно для ролей `admin`, `management`, `read_only`.
-    security:
-      - ApiKeyAuth: []
-    parameters:
-      - in: path
-        name: id
-        schema:
-          type: string
-          format: uuid
-        required: true
-        description: ID устройства
-      - in: query
-        name: limit
-        schema:
-          type: integer
-          minimum: 1
-          default: 10
-        description: Количество записей на странице
-      - in: query
-        name: offset
-        schema:
-          type: integer
-          minimum: 0
-          default: 0
-        description: Смещение от начала списка
-      - in: query
-        name: operation_type
-        schema:
-          type: string
-          enum: [irrigation, ventilation, lamps, sensor, camera, manipulator]
-        description: Фильтр по типу операции
-      - in: query
-        name: with_status
-        schema:
-          type: boolean
-          default: false
-        description: Фильтр по наличию данных статуса
-    responses:
-      '200':
-        description: История операций устройства
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                device:
-                  type: object
-                  properties:
-                    id:
-                      type: string
-                      format: uuid
-                    name:
-                      type: string
-                    type:
-                      type: string
-                total:
-                  type: integer
-                offset:
-                  type: integer
-                limit:
-                  type: integer
-                operations:
-                  type: array
-                  items:
-                    type: object
-                    properties:
-                      id:
-                        type: string
-                        format: uuid
-                      device_id:
-                        type: string
-                        format: uuid
-                      operation_type:
-                        type: string
-                      parameters:
-                        type: object
-                      status_data:
-                        type: object
-                      success:
-                        type: boolean
-                      timestamp:
-                        type: string
-                        format: date-time
-      '404':
-        description: Устройство не найдено
-      '401':
-        description: Недействительный или отсутствующий API-ключ
-      '403':
-        description: Недостаточно прав для данного действия
-
-  /api/devices/ports:
-      get:
-        summary: Получить список доступных и занятых портов
-        description: Возвращает списки доступных и занятых портов для различных типов интерфейсов. Доступно для ролей `admin`, `management`, `read_only`.
-        security:
-          - ApiKeyAuth: []
-        responses:
-          '200':
-            description: Списки доступных и занятых портов
-            content:
-              application/json:
-                schema:
-                  type: object
-                  properties:
-                    available:
-                      type: object
-                      additionalProperties:
-                        type: array
-                        items:
-                          type: object
-                    occupied:
-                      type: array
-                      items:
-                        type: object
-          '401':
-            description: Недействительный или отсутствующий API-ключ
-          '403':
-            description: Недостаточно прав для данного действия
-
-  /api/devices/{id}/activate:
-    patch:
-      summary: Активировать устройство
-      description: Доступно для ролей `admin`, `management`.
+  /api/devices/{id}/status:
+    get:
+      summary: Получение последнего статуса устройства
+      description: |
+        Возвращает последний известный статус указанного устройства.
+        
+        В зависимости от типа устройства статус может содержать различную информацию:
+        - Для датчиков: текущие показания температуры, влажности и т.д.
+        - Для камер: информация о доступности, разрешении, статусе подключения
+        - Для ламп/вентиляции/полива: текущий режим работы (включено/выключено), мощность и другие параметры
+        
+        Если статус устройства ранее не был получен (не выполнялась команда getStatus),
+        будет возвращена ошибка 404.
       security:
         - ApiKeyAuth: []
+      tags:
+        - Устройства
+        - Статус устройств
       parameters:
         - in: path
           name: id
           schema:
             type: string
+            format: uuid
           required: true
           description: ID устройства
       responses:
         '200':
-          description: Устройство активировано
+          description: Статус устройства успешно получен
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Device'
+                type: object
+                properties:
+                  device_id:
+                    type: string
+                    format: uuid
+                  device_name:
+                    type: string
+                  device_type:
+                    type: string
+                  timestamp:
+                    type: string
+                    format: date-time
+                  status:
+                    type: object
+                    description: Данные о статусе устройства (зависит от типа устройства)
+                  operation_type:
+                    type: string
+                    enum: [irrigation, ventilation, lamps, sensor, camera, manipulator]
+              examples:
+                sensor:
+                  summary: Статус датчика
+                  value:
+                    device_id: "550e8400-e29b-41d4-a716-446655440003"
+                    device_name: "Датчик температуры и влажности"
+                    device_type: "sensor"
+                    timestamp: "2024-04-25T14:20:00Z"
+                    status:
+                      temperature: 24.5
+                      humidity: 68.2
+                    operation_type: "sensor"
+                camera:
+                  summary: Статус камеры
+                  value:
+                    device_id: "550e8400-e29b-41d4-a716-446655440000"
+                    device_name: "Камера основная"
+                    device_type: "camera"
+                    timestamp: "2024-04-25T14:25:00Z"
+                    status:
+                      is_available: true
+                      is_connected: true
+                      name: "HD Pro Webcam C920"
+                      resolution: "1280x720"
+                      supported_resolutions: ["640x480", "1280x720", "1920x1080"]
+                    operation_type: "camera"
+                lamp:
+                  summary: Статус лампы
+                  value:
+                    device_id: "550e8400-e29b-41d4-a716-446655440004"
+                    device_name: "Лампа 1"
+                    device_type: "lamp"
+                    timestamp: "2024-04-25T14:15:00Z"
+                    status:
+                      is_active: true
+                      power: 75
+                    operation_type: "lamps"
+        '404':
+          description: Устройство не найдено или статус устройства не найден
+          content:
+            application/json:
+              examples:
+                device_not_found:
+                  summary: Устройство не найдено
+                  value:
+                    message: "Устройство не найдено."
+                status_not_found:
+                  summary: Статус не найден
+                  value:
+                    message: "Статус устройства не найден. Сначала выполните команду getStatus."
+                    device:
+                      id: "550e8400-e29b-41d4-a716-446655440000"
+                      name: "Камера основная"
+                      type: "camera"
+                      is_active: true
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав для данного действия
+
+  /api/devices/{id}/history:
+    get:
+      summary: Получение истории операций устройства
+      description: |
+        Возвращает историю операций для указанного устройства с поддержкой пагинации
+        и фильтрации по типу операции.
+        
+        История операций включает данные о выполненных командах, их статусе,
+        параметрах и времени выполнения. Также может включать полученные данные
+        с устройства (статус) в результате выполнения команд.
+      security:
+        - ApiKeyAuth: []
+      tags:
+        - Устройства
+        - Статус устройств
+      parameters:
+        - in: path
+          name: id
+          schema:
+            type: string
+            format: uuid
+          required: true
+          description: ID устройства
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            default: 10
+          description: Количество записей на странице
+        - in: query
+          name: offset
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+          description: Смещение от начала списка
+        - in: query
+          name: operation_type
+          schema:
+            type: string
+            enum: [irrigation, ventilation, lamps, sensor, camera, manipulator]
+          description: Фильтр по типу операции
+        - in: query
+          name: with_status
+          schema:
+            type: boolean
+            default: false
+          description: Фильтр по наличию данных статуса (true = только записи с данными статуса)
+      responses:
+        '200':
+          description: История операций устройства
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  device:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                      name:
+                        type: string
+                      type:
+                        type: string
+                  total:
+                    type: integer
+                  offset:
+                    type: integer
+                  limit:
+                    type: integer
+                  operations:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        device_id:
+                          type: string
+                          format: uuid
+                        operation_type:
+                          type: string
+                        parameters:
+                          type: object
+                        status_data:
+                          type: object
+                        success:
+                          type: boolean
+                        timestamp:
+                          type: string
+                          format: date-time
+              example:
+                device:
+                  id: "550e8400-e29b-41d4-a716-446655440003"
+                  name: "Датчик температуры и влажности"
+                  type: "sensor"
+                total: 135
+                offset: 0
+                limit: 10
+                operations:
+                  - id: "650e8400-e29b-41d4-a716-446655440001"
+                    device_id: "550e8400-e29b-41d4-a716-446655440003"
+                    operation_type: "sensor"
+                    parameters: {}
+                    status_data:
+                      temperature: 24.5
+                      humidity: 68.2
+                    success: true
+                    timestamp: "2024-04-25T14:20:00Z"
+                  - id: "650e8400-e29b-41d4-a716-446655440002"
+                    device_id: "550e8400-e29b-41d4-a716-446655440003"
+                    operation_type: "sensor"
+                    parameters: {}
+                    status_data:
+                      temperature: 24.3
+                      humidity: 67.8
+                    success: true
+                    timestamp: "2024-04-25T14:15:00Z"
         '404':
           description: Устройство не найдено
+          content:
+            application/json:
+              example:
+                message: "Устройство не найдено."
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав для данного действия
+
+  /api/devices/ports:
+    get:
+      summary: Получить список доступных и занятых портов
+      description: |
+        Возвращает списки доступных и занятых портов для различных типов интерфейсов.
+        
+        Это полезно при создании нового устройства, чтобы узнать, какие порты и интерфейсы
+        доступны в системе, а какие уже заняты существующими устройствами.
+      security:
+        - ApiKeyAuth: []
+      tags:
+        - Устройства
+      responses:
+        '200':
+          description: Списки доступных и занятых портов
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  available:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items:
+                        type: object
+                  occupied:
+                    type: array
+                    items:
+                      type: object
+              example:
+                available:
+                  COM:
+                    - path: "COM3"
+                      manufacturer: "Arduino LLC"
+                      serialNumber: "95736303535351811241"
+                      pnpId: "USB\\VID_2341&PID_0043\\95736303535351811241"
+                      vendorId: "2341"
+                      productId: "0043"
+                      interface_type: "COM"
+                    - path: "COM4"
+                      manufacturer: "Silicon Labs"
+                      serialNumber: "0001"
+                      pnpId: "USB\\VID_10C4&PID_EA60\\0001"
+                      vendorId: "10C4"
+                      productId: "EA60"
+                      interface_type: "COM"
+                  Camera:
+                    - path: "/dev/video0"
+                      name: "HD Pro Webcam C920"
+                      interface_type: "USB"
+                  USB:
+                    - path: "/dev/bus/usb/001/002"
+                      bus: "001"
+                      device: "002"
+                      vendorId: "2341"
+                      productId: "0043"
+                      name: "Arduino LLC"
+                      interface_type: "USB"
+                occupied:
+                  - id: "550e8400-e29b-41d4-a716-446655440003"
+                    name: "Датчик температуры и влажности"
+                    port: 3
+                    interface_type: "COM"
+                    path: "COM3"
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав для данного действия
+
+  /api/devices/{id}/activate:
+    patch:
+      summary: Активировать устройство
+      description: |
+        Активирует устройство, делая его доступным для команд и включения в расписания.
+        
+        Устройства, созданные в системе, по умолчанию находятся в неактивном состоянии.
+        Их необходимо активировать, чтобы начать использование.
+        
+        Доступно только для ролей `admin` и `management`.
+      security:
+        - ApiKeyAuth: []
+      tags:
+        - Устройства
+      parameters:
+        - in: path
+          name: id
+          schema:
+            type: string
+            format: uuid
+          required: true
+          description: ID устройства
+      responses:
+        '200':
+          description: Устройство успешно активировано
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Устройство активировано.
+                  device:
+                    $ref: '#/components/schemas/Device'
+              example:
+                message: "Устройство активировано."
+                device:
+                  id: "550e8400-e29b-41d4-a716-446655440003"
+                  type: "sensor"
+                  name: "Датчик температуры и влажности"
+                  location: "Теплица №1, полка 2"
+                  module: "arduino_dht"
+                  is_active: true
+                  port: 3
+                  interface_type: "COM"
+                  interface_config:
+                    com_port: "COM3"
+                    baud_rate: 9600
+                  performance: null
+                  createdAt: "2024-04-15T09:45:00Z"
+                  updatedAt: "2024-04-25T14:30:00Z"
+        '404':
+          description: Устройство не найдено
+          content:
+            application/json:
+              example:
+                message: "Устройство не найдено."
         '401':
           description: Недействительный или отсутствующий API-ключ
         '403':
@@ -855,25 +1644,60 @@ paths:
   /api/devices/{id}/deactivate:
     patch:
       summary: Деактивировать устройство
-      description: Доступно для ролей `admin`, `management`.
+      description: |
+        Деактивирует устройство, делая его недоступным для команд и отключая его из работы в расписаниях.
+        
+        Устройство останется в системе, но не будет выполнять команды или участвовать в автоматизации.
+        
+        Доступно только для ролей `admin` и `management`.
       security:
         - ApiKeyAuth: []
+      tags:
+        - Устройства
       parameters:
         - in: path
           name: id
           schema:
             type: string
+            format: uuid
           required: true
           description: ID устройства
       responses:
         '200':
-          description: Устройство деактивировано
+          description: Устройство успешно деактивировано
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Device'
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Устройство деактивировано.
+                  device:
+                    $ref: '#/components/schemas/Device'
+              example:
+                message: "Устройство деактивировано."
+                device:
+                  id: "550e8400-e29b-41d4-a716-446655440003"
+                  type: "sensor"
+                  name: "Датчик температуры и влажности"
+                  location: "Теплица №1, полка 2"
+                  module: "arduino_dht"
+                  is_active: false
+                  port: 3
+                  interface_type: "COM"
+                  interface_config:
+                    com_port: "COM3"
+                    baud_rate: 9600
+                  performance: null
+                  createdAt: "2024-04-15T09:45:00Z"
+                  updatedAt: "2024-04-25T14:30:00Z"
         '404':
           description: Устройство не найдено
+          content:
+            application/json:
+              example:
+                message: "Устройство не найдено."
         '401':
           description: Недействительный или отсутствующий API-ключ
         '403':
@@ -882,14 +1706,48 @@ paths:
   /api/devices/{id}/commands:
     post:
       summary: Отправить команду устройству
-      description: Доступно для ролей `admin`, `management`.
+      description: |
+        Отправляет команду указанному устройству. Доступные команды зависят от типа устройства:
+        
+        **Датчики (sensor)**:
+        - `getData` - получить текущие данные с датчика
+        - `getStatus` - получить статус датчика
+        
+        **Камеры (camera)**:
+        - `getPhoto` - сделать снимок
+        - `getStatus` - получить статус камеры
+        
+        **Лампы (lamp)**:
+        - `turnOn` - включить (можно указать мощность в процентах)
+        - `turnOff` - выключить
+        - `getStatus` - получить статус
+        
+        **Полив (irrigation)**:
+        - `turnOn` - включить
+        - `turnOff` - выключить
+        - `waterVolume` - полить указанным объемом воды
+        - `getStatus` - получить статус
+        
+        **Вентиляция (ventilation)**:
+        - `turnOn` - включить (можно указать мощность в процентах)
+        - `turnOff` - выключить
+        - `getStatus` - получить статус
+        
+        **Манипуляторы (manipulator)**:
+        - `getStatus` - получить статус
+        
+        Доступно только для ролей `admin` и `management`.
       security:
         - ApiKeyAuth: []
+      tags:
+        - Устройства
+        - Команды
       parameters:
         - in: path
           name: id
           schema:
             type: string
+            format: uuid
           required: true
           description: ID устройства
       requestBody:
@@ -898,17 +1756,83 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/Command'
+            examples:
+              getData:
+                summary: Получение данных с датчика
+                value:
+                  command_type: "getData"
+                  parameters: {}
+              getPhoto:
+                summary: Получение фото с камеры
+                value:
+                  command_type: "getPhoto"
+                  parameters: {}
+              turnOnLamp:
+                summary: Включение лампы с заданной мощностью
+                value:
+                  command_type: "turnOn"
+                  parameters:
+                    power: 75
+              irrigation:
+                summary: Полив заданным объемом воды
+                value:
+                  command_type: "waterVolume"
+                  parameters:
+                    volume: 500
       responses:
         '200':
-          description: Команда отправлена
+          description: Команда успешно отправлена
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/CommandResponse'
+              examples:
+                getData:
+                  summary: Ответ на команду getData
+                  value:
+                    message: "Команда отправлена."
+                    command:
+                      command_id: "750e8400-e29b-41d4-a716-446655440001"
+                      device_id: "550e8400-e29b-41d4-a716-446655440003"
+                      command_type: "getData"
+                      parameters: {}
+                      status: "queued"
+                      created_at: "2024-04-25T14:35:00Z"
+                      executed_at: null
+                getPhoto:
+                  summary: Ответ на команду getPhoto
+                  value:
+                    message: "Команда отправлена."
+                    command:
+                      command_id: "750e8400-e29b-41d4-a716-446655440002"
+                      device_id: "550e8400-e29b-41d4-a716-446655440000"
+                      command_type: "getPhoto"
+                      parameters: {}
+                      status: "queued"
+                      created_at: "2024-04-25T14:36:00Z"
+                      executed_at: null
         '400':
-          description: Ошибка валидации данных
+          description: Ошибка валидации данных или недопустимая команда
+          content:
+            application/json:
+              examples:
+                invalid_command:
+                  summary: Недопустимая команда для типа устройства
+                  value:
+                    message: 'Команда "turnOn" недопустима для устройства типа "sensor".'
+                missing_command:
+                  summary: Отсутствует тип команды
+                  value:
+                    errors:
+                      - msg: "Отсутствует обязательное поле command_type"
+                        param: "command_type"
+                        location: "body"
         '404':
           description: Устройство не найдено
+          content:
+            application/json:
+              example:
+                message: "Устройство не найдено."
         '401':
           description: Недействительный или отсутствующий API-ключ
         '403':
@@ -917,14 +1841,30 @@ paths:
   /api/devices/{id}/schedules:
     post:
       summary: Создать расписание для устройства
-      description: Доступно для ролей `admin`, `management`.
+      description: |
+        Создает новое расписание для автоматизации работы устройства. Доступны следующие типы расписаний:
+        
+        **interval** - выполнение команды через равные промежутки времени
+        **sensor_periodic** - периодический опрос датчика (специально для сенсоров, интервал в секундах)
+        **range** - работа устройства в заданные временные интервалы
+        **custom_times** - работа устройства в конкретное время
+        **periodic** - периодическая работа устройства (например, полив каждые N минут)
+        
+        Для различных типов расписаний требуются разные параметры. Посмотрите примеры
+        для каждого типа устройства и расписания.
+        
+        Доступно только для ролей `admin` и `management`.
       security:
         - ApiKeyAuth: []
+      tags:
+        - Устройства
+        - Расписания
       parameters:
         - in: path
           name: id
           schema:
             type: string
+            format: uuid
           required: true
           description: ID устройства
       requestBody:
@@ -933,42 +1873,154 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/NewSchedule'
+            examples:
+              sensor_periodic:
+                summary: Расписание для периодического опроса датчика
+                value:
+                  schedule_type: "sensor_periodic"
+                  interval: 300
+              range_lamp:
+                summary: Расписание для работы лампы по временным интервалам
+                value:
+                  schedule_type: "range"
+                  time_ranges:
+                    - range: "08:00-12:00"
+                      power: 100
+                    - range: "16:00-20:00"
+                      power: 75
+              irrigation_periodic:
+                summary: Расписание для периодического полива
+                value:
+                  schedule_type: "periodic"
+                  interval: 720
+                  volume: 500
+              irrigation_custom:
+                summary: Расписание для полива в заданное время
+                value:
+                  schedule_type: "custom_times"
+                  custom_times:
+                    - time: "08:00"
+                      volume: 300
+                    - time: "18:00"
+                      volume: 400
       responses:
         '201':
-          description: Расписание создано
+          description: Расписание успешно создано
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Schedule'
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Расписание создано.
+                  schedule:
+                    $ref: '#/components/schemas/Schedule'
+              examples:
+                sensor_periodic:
+                  summary: Расписание для датчика
+                  value:
+                    message: "Расписание создано."
+                    schedule:
+                      id: "850e8400-e29b-41d4-a716-446655440001"
+                      device_id: "550e8400-e29b-41d4-a716-446655440003"
+                      schedule_type: "sensor_periodic"
+                      interval: 300
+                      time_ranges: null
+                      custom_times: null
+                      volume: null
+                      createdAt: "2024-04-25T14:40:00Z"
+                      updatedAt: "2024-04-25T14:40:00Z"
+                range_lamp:
+                  summary: Расписание для лампы
+                  value:
+                    message: "Расписание создано."
+                    schedule:
+                      id: "850e8400-e29b-41d4-a716-446655440002"
+                      device_id: "550e8400-e29b-41d4-a716-446655440004"
+                      schedule_type: "range"
+                      interval: null
+                      time_ranges:
+                        - range: "08:00-12:00"
+                          power: 100
+                        - range: "16:00-20:00"
+                          power: 75
+                      custom_times: null
+                      volume: null
+                      createdAt: "2024-04-25T14:41:00Z"
+                      updatedAt: "2024-04-25T14:41:00Z"
         '400':
-          description: Ошибка валидации данных
+          description: Ошибка валидации данных или несоответствие типу устройства
+          content:
+            application/json:
+              examples:
+                invalid_type:
+                  summary: Неверный тип расписания
+                  value:
+                    errors:
+                      - msg: "Недопустимый тип расписания."
+                        param: "schedule_type"
+                        location: "body"
+                        value: "unknown_type"
+                mismatched_type:
+                  summary: Тип расписания не подходит для типа устройства
+                  value:
+                    message: 'Для сенсора допускается только тип расписания "sensor_periodic".'
+        '404':
+          description: Устройство не найдено
+          content:
+            application/json:
+              example:
+                message: "Устройство не найдено."
         '401':
           description: Недействительный или отсутствующий API-ключ
         '403':
           description: Недостаточно прав для данного действия
     get:
       summary: Получить расписания устройства
-      description: Доступно для ролей `admin`, `management`, `read_only` (только чтение).
+      description: |
+        Возвращает список всех расписаний для указанного устройства.
+        
+        Расписания содержат информацию о типе (interval, range, custom_times и т.д.),
+        а также параметры расписания в зависимости от типа.
       security:
         - ApiKeyAuth: []
+      tags:
+        - Устройства
+        - Расписания
       parameters:
         - in: path
           name: id
           schema:
             type: string
+            format: uuid
           required: true
           description: ID устройства
       responses:
         '200':
-          description: Список расписаний
+          description: Список расписаний устройства
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: '#/components/schemas/Schedule'
+              example:
+                - id: "850e8400-e29b-41d4-a716-446655440001"
+                  device_id: "550e8400-e29b-41d4-a716-446655440003"
+                  schedule_type: "sensor_periodic"
+                  interval: 300
+                  time_ranges: null
+                  custom_times: null
+                  volume: null
+                  createdAt: "2024-04-25T14:40:00Z"
+                  updatedAt: "2024-04-25T14:40:00Z"
         '404':
           description: Устройство не найдено
+          content:
+            application/json:
+              example:
+                message: "Устройство не найдено."
         '401':
           description: Недействительный или отсутствующий API-ключ
         '403':
@@ -977,25 +2029,35 @@ paths:
   /api/devices/{id}/schedules/{scheduleId}:
     delete:
       summary: Удалить расписание
-      description: Доступно для ролей `admin`, `management`.
+      description: |
+        Удаляет указанное расписание устройства.
+        
+        Для удаления расписания необходимо указать и ID устройства, и ID расписания.
+        
+        Доступно только для ролей `admin` и `management`.
       security:
         - ApiKeyAuth: []
+      tags:
+        - Устройства
+        - Расписания
       parameters:
         - in: path
           name: id
           schema:
             type: string
+            format: uuid
           required: true
           description: ID устройства
         - in: path
           name: scheduleId
           schema:
             type: string
+            format: uuid
           required: true
           description: ID расписания
       responses:
         '200':
-          description: Расписание удалено
+          description: Расписание успешно удалено
           content:
             application/json:
               schema:
@@ -1003,23 +2065,48 @@ paths:
                 properties:
                   message:
                     type: string
-                    example: Расписание удалено
+                    example: Расписание удалено.
+              example:
+                message: "Расписание удалено."
         '404':
-          description: Расписание или устройство не найдено
+          description: Устройство или расписание не найдено
+          content:
+            application/json:
+              examples:
+                device_not_found:
+                  summary: Устройство не найдено
+                  value:
+                    message: "Устройство не найдено."
+                schedule_not_found:
+                  summary: Расписание не найдено
+                  value:
+                    message: "Расписание не найдено."
+        '403':
+          description: Расписание не принадлежит указанному устройству или недостаточно прав
+          content:
+            application/json:
+              example:
+                message: "Недостаточно прав для удаления этого расписания."
         '401':
           description: Недействительный или отсутствующий API-ключ
-        '403':
-          description: Недостаточно прав для данного действия
 
   /api/devices/modules:
     get:
       summary: Получить список доступных модулей для каждого типа устройства
-      description: Доступно для ролей `admin`, `management`, `read_only`.
+      description: |
+        Возвращает список всех доступных программных модулей для каждого типа устройств.
+        Эту информацию необходимо использовать при создании новых устройств, чтобы указать
+        правильный модуль для конкретного типа устройства.
+        
+        Модули представляют собой программные компоненты, которые определяют, как система
+        взаимодействует с физическими устройствами через различные интерфейсы.
       security:
         - ApiKeyAuth: []
+      tags:
+        - Устройства
       responses:
         '200':
-          description: Список доступных модулей по типам
+          description: Список доступных модулей успешно получен
           content:
             application/json:
               schema:
@@ -1028,6 +2115,13 @@ paths:
                   type: array
                   items:
                     type: string
+              example:
+                sensor: ["moduleA", "moduleB", "arduino_dht"]
+                camera: ["moduleA", "raspberryPiCamera", "usbWebcam"]
+                lamp: ["moduleA"]
+                irrigation: ["moduleA"]
+                ventilation: ["moduleA", "01_vent_arduino_RS485"]
+                manipulator: ["moduleA"]
         '401':
           description: Недействительный или отсутствующий API-ключ
         '403':
@@ -1036,12 +2130,24 @@ paths:
   /api/devices/interfaces:
     get:
       summary: Получить список доступных интерфейсов подключения устройств
-      description: Доступно для ролей `admin`, `management`, `read_only`.
+      description: |
+        Возвращает список всех поддерживаемых интерфейсов подключения устройств
+        с их описаниями и параметрами конфигурации.
+        
+        Эту информацию необходимо использовать при создании новых устройств,
+        чтобы указать правильные параметры для выбранного типа интерфейса.
+        
+        Для каждого интерфейса указывается:
+        - Описание
+        - Необходимость указания порта
+        - Список полей конфигурации с их типами, описаниями и значениями по умолчанию
       security:
         - ApiKeyAuth: []
+      tags:
+        - Устройства
       responses:
         '200':
-          description: Список доступных интерфейсов подключения
+          description: Список доступных интерфейсов успешно получен
           content:
             application/json:
               schema:
@@ -1051,10 +2157,8 @@ paths:
                   properties:
                     description:
                       type: string
-                      description: Описание интерфейса
                     hasPort:
                       type: boolean
-                      description: Требуется ли указание порта для этого интерфейса
                     configFields:
                       type: array
                       items:
@@ -1062,21 +2166,46 @@ paths:
                         properties:
                           name:
                             type: string
-                            description: Имя поля конфигурации
                           type:
                             type: string
-                            description: Тип поля (string, number, object)
                           description:
                             type: string
-                            description: Описание поля
                           required:
                             type: boolean
-                            description: Обязательное ли поле
                           default:
                             description: Значение по умолчанию
                           options:
                             type: array
-                            description: Возможные значения для выбора (если применимо)
+                            description: Возможные значения для выбора
+              example:
+                USB:
+                  description: "Подключение устройства напрямую через USB-порт"
+                  hasPort: false
+                  configFields: []
+                COM:
+                  description: "Подключение устройства через COM-порт (например, Arduino)"
+                  hasPort: true
+                  configFields:
+                    - name: "com_port"
+                      type: "string"
+                      description: "Номер COM-порта, к которому подключено устройство (например, COM3, /dev/ttyUSB0)"
+                      required: true
+                    - name: "baud_rate"
+                      type: "number"
+                      description: "Скорость передачи данных (бод)"
+                      required: true
+                      default: 9600
+                      options: [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200]
+                GPIO:
+                  description: "Прямое подключение к GPIO-пинам Raspberry Pi"
+                  hasPort: true
+                  configFields:
+                    - name: "pin_mode"
+                      type: "string"
+                      description: "Режим работы GPIO пина"
+                      required: true
+                      default: "output"
+                      options: ["input", "output", "pwm"]
         '401':
           description: Недействительный или отсутствующий API-ключ
         '403':
@@ -1085,11 +2214,17 @@ paths:
   /api/statistics:
     get:
       summary: Получить статистику по сенсорам
-      description: >
-        Получение статистики по выбранному типу данных с группировкой по дню, часу или минуте за указанный интервал.
-        Доступно для ролей `admin`, `management`, `read_only` (только чтение).
+      description: |
+        Позволяет получить агрегированную статистику по выбранному типу данных от датчиков
+        за указанный период времени, сгруппированную по интервалам (минуты, часы, дни).
+        
+        Этот маршрут полезен для создания графиков и отчетов о состоянии теплицы за определенный период.
+        
+        По умолчанию возвращаются данные со всех активных датчиков соответствующего типа.
       security:
         - ApiKeyAuth: []
+      tags:
+        - Статистика
       parameters:
         - in: query
           name: type
@@ -1111,27 +2246,59 @@ paths:
             type: string
             format: date-time
           required: true
-          description: Начальная дата (ISO8601)
+          description: Начальная дата для выборки (ISO8601)
         - in: query
           name: end_date
           schema:
             type: string
             format: date-time
           required: true
-          description: Конечная дата (ISO8601)
+          description: Конечная дата для выборки (ISO8601)
       responses:
         '200':
-          description: Массив статистики по сенсорам
+          description: Статистика по сенсорам успешно получена
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: '#/components/schemas/SensorStatistics'
+              example:
+                - device_id: "550e8400-e29b-41d4-a716-446655440003"
+                  name: "Датчик температуры и влажности"
+                  location: "Теплица №1, полка 2"
+                  data:
+                    - timestamp: "2024-04-25T12:00:00Z"
+                      value: 23.5
+                    - timestamp: "2024-04-25T13:00:00Z"
+                      value: 24.2
+                    - timestamp: "2024-04-25T14:00:00Z"
+                      value: 24.8
+                - device_id: "550e8400-e29b-41d4-a716-446655440005"
+                  name: "Датчик воздуха"
+                  location: "Теплица №2"
+                  data:
+                    - timestamp: "2024-04-25T12:00:00Z"
+                      value: 22.8
+                    - timestamp: "2024-04-25T13:00:00Z"
+                      value: 23.1
+                    - timestamp: "2024-04-25T14:00:00Z"
+                      value: 23.4
         '400':
-          description: Некорректные параметры
+          description: Некорректные параметры запроса
+          content:
+            application/json:
+              example:
+                errors:
+                  - msg: "start_date должен быть в формате ISO8601"
+                    param: "start_date"
         '404':
-          description: Нет данных под указанные параметры
+          description: Нет данных по указанным параметрам
+          content:
+            application/json:
+              example:
+                message: "Нет данных по указанным параметрам."
+                data: []
         '401':
           description: Недействительный или отсутствующий API-ключ
         '403':
@@ -1140,12 +2307,18 @@ paths:
   /api/keyinfo:
     get:
       summary: Получить информацию о текущем ключе
-      description: Доступно для всех аутентифицированных пользователей.
+      description: |
+        Возвращает информацию о текущем API-ключе, включая его значение и роль.
+        
+        Этот маршрут позволяет клиентским приложениям проверить валидность ключа
+        и определить доступные права доступа для данного ключа.
       security:
         - ApiKeyAuth: []
+      tags:
+        - Авторизация
       responses:
         '200':
-          description: Информация о ключе
+          description: Информация о ключе успешно получена
           content:
             application/json:
               schema:
@@ -1153,111 +2326,200 @@ paths:
                 properties:
                   valid:
                     type: boolean
+                    description: Признак валидности ключа
                   key:
                     type: string
+                    description: Значение ключа
                   role:
                     type: string
                     enum: [read_only, management, admin]
+                    description: Роль ключа в системе
+              example:
+                valid: true
+                key: "cucumber"
+                role: "admin"
         '401':
           description: Недействительный или отсутствующий API-ключ
-        '403':
-          description: Недостаточно прав для данного действия
+          content:
+            application/json:
+              example:
+                message: "Недействительный API-ключ."
 
   /api/keys:
     get:
       summary: Получить список всех ключей
-      description: Доступно только для `admin`.
+      description: |
+        Возвращает список всех зарегистрированных API-ключей в системе.
+        
+        Доступно только для роли `admin`.
       security:
         - ApiKeyAuth: []
+      tags:
+        - Управление ключами
       responses:
         '200':
-          description: Список ключей
+          description: Список ключей успешно получен
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: '#/components/schemas/ApiKey'
+              example:
+                - key: "cucumber"
+                  description: "Ключ администратора"
+                  role: "admin"
+                - key: "pumpkin"
+                  description: "Ключ с правами только на чтение"
+                  role: "read_only"
+                - key: "sunflower"
+                  description: "Ключ с правами управления"
+                  role: "management"
         '401':
           description: Недействительный или отсутствующий API-ключ
         '403':
           description: Недостаточно прав для данного действия
+          content:
+            application/json:
+              example:
+                message: "Недостаточно прав для данного действия."
     post:
       summary: Создать новый ключ
-      description: Доступно только для `admin`.
+      description: |
+        Создает новый API-ключ с указанной ролью и описанием.
+        
+        Доступно только для роли `admin`.
       security:
         - ApiKeyAuth: []
+      tags:
+        - Управление ключами
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/NewApiKey'
+            example:
+              key: "new_api_key"
+              description: "Ключ для мобильного приложения"
+              role: "management"
       responses:
         '201':
-          description: Ключ создан.
+          description: Ключ успешно создан
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiKeyCreateResponse'
+              example:
+                message: "Ключ создан."
+                apiKey:
+                  key: "new_api_key"
+                  description: "Ключ для мобильного приложения"
+                  role: "management"
         '400':
           description: Ошибка валидации данных
+          content:
+            application/json:
+              example:
+                errors:
+                  - msg: "Некорректная роль."
+                    param: "role"
         '409':
-          description: Ключ уже существует
+          description: Ключ с таким значением уже существует
+          content:
+            application/json:
+              example:
+                message: "Такой ключ уже существует."
         '401':
           description: Недействительный или отсутствующий API-ключ
         '403':
           description: Недостаточно прав для данного действия
+          content:
+            application/json:
+              example:
+                message: "Недостаточно прав для данного действия."
 
   /api/keys/{key}:
     patch:
       summary: Изменить роль существующего ключа
-      description: Доступно только для `admin`.
+      description: |
+        Изменяет роль существующего API-ключа.
+        
+        Доступно только для роли `admin`.
       security:
         - ApiKeyAuth: []
+      tags:
+        - Управление ключами
       parameters:
         - in: path
           name: key
           schema:
             type: string
           required: true
-          description: Ключ доступа, который нужно изменить
+          description: Значение ключа, роль которого нужно изменить
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/UpdateApiKeyRole'
+            example:
+              role: "management"
       responses:
         '200':
-          description: Роль ключа обновлена.
+          description: Роль ключа успешно обновлена
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiKeyUpdateResponse'
+              example:
+                message: "Роль ключа обновлена."
+                apiKey:
+                  key: "pumpkin"
+                  description: "Ключ с правами только на чтение"
+                  role: "management"
         '400':
           description: Ошибка валидации данных
+          content:
+            application/json:
+              example:
+                errors:
+                  - msg: "Некорректная роль."
+                    param: "role"
         '404':
           description: Ключ не найден
+          content:
+            application/json:
+              example:
+                message: "Ключ не найден."
         '401':
           description: Недействительный или отсутствующий API-ключ
         '403':
           description: Недостаточно прав для данного действия
+          content:
+            application/json:
+              example:
+                message: "Недостаточно прав для данного действия."
     delete:
       summary: Удалить существующий ключ
-      description: Доступно только для `admin`.
+      description: |
+        Удаляет существующий API-ключ из системы.
+        
+        Доступно только для роли `admin`.
       security:
         - ApiKeyAuth: []
+      tags:
+        - Управление ключами
       parameters:
         - in: path
           name: key
           schema:
             type: string
           required: true
-          description: Удаляемый ключ
+          description: Значение удаляемого ключа
       responses:
         '200':
-          description: Ключ удалён
+          description: Ключ успешно удалён
           content:
             application/json:
               schema:
@@ -1266,12 +2528,22 @@ paths:
                   message:
                     type: string
                     example: Ключ удалён.
+              example:
+                message: "Ключ удалён."
         '404':
           description: Ключ не найден
+          content:
+            application/json:
+              example:
+                message: "Ключ не найден."
         '401':
           description: Недействительный или отсутствующий API-ключ
         '403':
           description: Недостаточно прав для данного действия
+          content:
+            application/json:
+              example:
+                message: "Недостаточно прав для данного действия."
 
 components:
   securitySchemes:
@@ -1279,6 +2551,7 @@ components:
       type: apiKey
       in: header
       name: x-api-key
+      description: API-ключ для аутентификации. Должен передаваться в заголовке x-api-key для всех запросов.
 
   schemas:
     StorageSettings:
@@ -1309,6 +2582,15 @@ components:
         AUTO_CLEANUP_ENABLED:
           type: boolean
           description: Включена ли автоматическая очистка
+      example:
+        PHOTOS_DIR: "uploads/photos"
+        MIN_FREE_SPACE_MB: 500
+        WARNING_THRESHOLD_MB: 1000
+        CLEANUP_THRESHOLD_PERCENT: 90
+        MAX_PHOTO_AGE_DAYS: 30
+        CLEANUP_BATCH_SIZE: 50
+        CLEANUP_STRATEGY: "oldest_first"
+        AUTO_CLEANUP_ENABLED: true
 
     StorageSettingsUpdate:
       type: object
@@ -1316,18 +2598,25 @@ components:
         MIN_FREE_SPACE_MB:
           type: integer
           description: Минимальное свободное место (в МБ)
+          minimum: 50
         WARNING_THRESHOLD_MB:
           type: integer
           description: Порог для предупреждения (в МБ)
+          minimum: 100
         CLEANUP_THRESHOLD_PERCENT:
           type: integer
           description: Порог очистки (в процентах)
+          minimum: 50
+          maximum: 95
         MAX_PHOTO_AGE_DAYS:
           type: integer
           description: Максимальный возраст фотографий (в днях)
+          minimum: 1
         CLEANUP_BATCH_SIZE:
           type: integer
           description: Размер пакета очистки
+          minimum: 5
+          maximum: 1000
         CLEANUP_STRATEGY:
           type: string
           enum: [oldest_first, largest_first, least_accessed]
@@ -1335,7 +2624,12 @@ components:
         AUTO_CLEANUP_ENABLED:
           type: boolean
           description: Включить автоматическую очистку
-
+      example:
+        MIN_FREE_SPACE_MB: 800
+        WARNING_THRESHOLD_MB: 1500
+        CLEANUP_THRESHOLD_PERCENT: 85
+        MAX_PHOTO_AGE_DAYS: 60
+        AUTO_CLEANUP_ENABLED: true
 
     Photo:
       type: object
@@ -1343,36 +2637,71 @@ components:
         id:
           type: string
           format: uuid
+          description: Уникальный идентификатор фотографии
         device_id:
           type: string
           format: uuid
+          description: Идентификатор устройства (камеры), которое сделало фото
         command_id:
           type: string
           format: uuid
+          description: Идентификатор команды, которая инициировала создание фото (если применимо)
         filename:
           type: string
+          description: Имя файла фотографии
         path:
           type: string
+          description: Относительный путь к файлу фотографии
         thumbnail_path:
           type: string
+          description: Относительный путь к файлу миниатюры
         medium_path:
           type: string
+          description: Относительный путь к файлу среднего размера
         size:
           type: integer
           description: Размер файла в байтах
         resolution:
           type: string
           example: "1280x720"
+          description: Разрешение фотографии (ширина x высота)
         format:
           type: string
           example: "JPEG"
+          description: Формат файла фотографии
         description:
           type: string
+          description: Произвольное текстовое описание фотографии
         metadata:
           type: object
+          description: Дополнительные метаданные фотографии
         timestamp:
           type: string
           format: date-time
+          description: Дата и время создания фотографии
+      example:
+        id: "550e8400-e29b-41d4-a716-446655440001"
+        device_id: "550e8400-e29b-41d4-a716-446655440000"
+        command_id: "750e8400-e29b-41d4-a716-446655440002"
+        filename: "raspi_cam_2024-04-25T14-28-33.jpg"
+        path: "photos/550e8400-e29b-41d4-a716-446655440000/2024-04-25/original/raspi_cam_2024-04-25T14-28-33.jpg"
+        thumbnail_path: "photos/550e8400-e29b-41d4-a716-446655440000/2024-04-25/thumb/raspi_cam_2024-04-25T14-28-33_thumb.jpg"
+        medium_path: "photos/550e8400-e29b-41d4-a716-446655440000/2024-04-25/medium/raspi_cam_2024-04-25T14-28-33_medium.jpg"
+        size: 1254890
+        resolution: "1280x720"
+        format: "JPEG"
+        description: "Ежедневный снимок состояния растений"
+        metadata:
+          device_name: "Камера основная"
+          device_type: "camera"
+          camera_index: 0
+          camera_name: "HD Pro Webcam C920"
+          interface_type: "USB"
+          platform: "linux"
+          created_at: "2024-04-25T14:28:33Z"
+          method: "FFmpeg"
+          capture_delay: 0
+        timestamp: "2024-04-25T14:28:33Z"
 
     PhotoListItem:
       type: object
@@ -1380,33 +2709,59 @@ components:
         id:
           type: string
           format: uuid
+          description: Уникальный идентификатор фотографии
         device:
           $ref: '#/components/schemas/DeviceBasic'
+          description: Информация об устройстве (камере)
         filename:
           type: string
+          description: Имя файла фотографии
         size:
           type: integer
           description: Размер файла в байтах
         resolution:
           type: string
           example: "1280x720"
+          description: Разрешение фотографии (ширина x высота)
         format:
           type: string
           example: "JPEG"
+          description: Формат файла фотографии
         description:
           type: string
+          description: Произвольное текстовое описание фотографии
         timestamp:
           type: string
           format: date-time
+          description: Дата и время создания фотографии
         thumbnail_url:
           type: string
           format: uri
+          description: URL для доступа к миниатюре
         medium_url:
           type: string
           format: uri
+          description: URL для доступа к изображению среднего размера
         full_url:
           type: string
           format: uri
+          description: URL для доступа к полноразмерному изображению
+      example:
+        id: "550e8400-e29b-41d4-a716-446655440001"
+        device:
+          id: "550e8400-e29b-41d4-a716-446655440000"
+          name: "Камера основная"
+          location: "Теплица №1"
+          type: "camera"
+        filename: "raspi_cam_2024-04-25T14-28-33.jpg"
+        size: 1254890
+        resolution: "1280x720"
+        format: "JPEG"
+        description: "Ежедневный снимок состояния растений"
+        timestamp: "2024-04-25T14:28:33Z"
+        thumbnail_url: "http://localhost:3000/api/photos/550e8400-e29b-41d4-a716-446655440001/thumbnail"
+        medium_url: "http://localhost:3000/api/photos/550e8400-e29b-41d4-a716-446655440001/medium"
+        full_url: "http://localhost:3000/api/photos/550e8400-e29b-41d4-a716-446655440001/view"
 
     PhotoDetails:
       type: object
@@ -1416,6 +2771,33 @@ components:
           properties:
             metadata:
               type: object
+              description: Дополнительные метаданные фотографии
+      example:
+        id: "550e8400-e29b-41d4-a716-446655440001"
+        device:
+          id: "550e8400-e29b-41d4-a716-446655440000"
+          name: "Камера основная"
+          location: "Теплица №1"
+          type: "camera"
+        filename: "raspi_cam_2024-04-25T14-28-33.jpg"
+        size: 1254890
+        resolution: "1280x720"
+        format: "JPEG"
+        description: "Ежедневный снимок состояния растений"
+        timestamp: "2024-04-25T14:28:33Z"
+        metadata:
+          device_name: "Камера основная"
+          device_type: "camera"
+          camera_index: 0
+          camera_name: "HD Pro Webcam C920"
+          interface_type: "USB"
+          platform: "linux"
+          created_at: "2024-04-25T14:28:33Z"
+          method: "FFmpeg"
+          capture_delay: 0
+        thumbnail_url: "http://localhost:3000/api/photos/550e8400-e29b-41d4-a716-446655440001/thumbnail"
+        medium_url: "http://localhost:3000/api/photos/550e8400-e29b-41d4-a716-446655440001/medium"
+        full_url: "http://localhost:3000/api/photos/550e8400-e29b-41d4-a716-446655440001/view"
 
     DeviceBasic:
       type: object
@@ -1423,45 +2805,85 @@ components:
         id:
           type: string
           format: uuid
+          description: Уникальный идентификатор устройства
         name:
           type: string
+          description: Название устройства
         location:
           type: string
+          description: Местоположение устройства
         type:
           type: string
+          enum: [sensor, camera, lamp, irrigation, ventilation, manipulator]
+          description: Тип устройства
+      example:
+        id: "550e8400-e29b-41d4-a716-446655440000"
+        name: "Камера основная"
+        location: "Теплица №1"
+        type: "camera"
           
     Device:
       type: object
       properties:
         id:
           type: string
+          format: uuid
+          description: Уникальный идентификатор устройства
         type:
           type: string
           enum: [sensor, camera, lamp, irrigation, ventilation, manipulator]
+          description: Тип устройства
         name:
           type: string
+          description: Название устройства
         location:
           type: string
+          description: Местоположение устройства
         module:
           type: string
+          description: Программный модуль, используемый для взаимодействия с устройством
         is_active:
           type: boolean
+          description: Признак активности устройства
         port:
           type: integer
+          description: Номер порта (если применимо)
         interface_type:
           type: string
-          enum: [USB, COM, RS485, GPIO, I2C, SPI, Bluetooth, WiFi, Other]
+          enum: [USB, COM, RS485, GPIO, I2C, SPI, Bluetooth, WiFi, RaspberryPiCamera, Other]
+          description: Тип интерфейса подключения устройства
         interface_config:
           type: object
           description: Конфигурация интерфейса подключения устройства
         performance:
           type: number
+          description: Производительность устройства (для ламп, полива, вентиляции и т.д.)
         createdAt:
           type: string
           format: date-time
+          description: Дата и время создания записи устройства
         updatedAt:
           type: string
           format: date-time
+          description: Дата и время последнего обновления записи устройства
+      example:
+        id: "550e8400-e29b-41d4-a716-446655440000"
+        type: "camera"
+        name: "Камера основная"
+        location: "Теплица №1"
+        module: "usbWebcam"
+        is_active: true
+        port: null
+        interface_type: "USB"
+        interface_config:
+          deviceIndex: 0
+          resolution: "1280x720"
+          quality: 90
+          format: "JPEG"
+          delay: 5
+        performance: null
+        createdAt: "2024-04-15T08:30:00Z"
+        updatedAt: "2024-04-25T14:00:00Z"
 
     NewDevice:
       type: object
@@ -1475,23 +2897,41 @@ components:
         type:
           type: string
           enum: [sensor, camera, lamp, irrigation, ventilation, manipulator]
+          description: Тип устройства
         name:
           type: string
+          description: Название устройства
         location:
           type: string
+          description: Местоположение устройства
         module:
           type: string
+          description: Программный модуль для взаимодействия с устройством
         port:
           type: integer
+          description: Номер порта (если применимо)
         interface_type:
           type: string
-          enum: [USB, COM, RS485, GPIO, I2C, SPI, Bluetooth, WiFi, Other]
+          enum: [USB, COM, RS485, GPIO, I2C, SPI, Bluetooth, WiFi, RaspberryPiCamera, Other]
           description: Тип интерфейса подключения устройства
         interface_config:
           type: object
           description: Конфигурация интерфейса подключения устройства
         performance:
           type: number
+          description: Производительность устройства (для ламп, полива, вентиляции)
+      example:
+        type: "camera"
+        name: "Камера основная"
+        location: "Теплица №1"
+        module: "usbWebcam"
+        interface_type: "USB"
+        interface_config:
+          deviceIndex: 0
+          resolution: "1280x720"
+          quality: 90
+          format: "JPEG"
+          delay: 5
 
     Command:
       type: object
@@ -1500,66 +2940,120 @@ components:
       properties:
         command_type:
           type: string
+          description: Тип команды, зависит от типа устройства
         parameters:
           type: object
+          description: Дополнительные параметры команды (если требуются)
+      example:
+        command_type: "getPhoto"
+        parameters: {}
 
     CommandResponse:
       type: object
       properties:
         message:
           type: string
+          description: Сообщение о результате выполнения запроса
         command:
           $ref: '#/components/schemas/CommandDetails'
+      example:
+        message: "Команда отправлена."
+        command:
+          command_id: "750e8400-e29b-41d4-a716-446655440001"
+          device_id: "550e8400-e29b-41d4-a716-446655440003"
+          command_type: "getData"
+          parameters: {}
+          status: "queued"
+          created_at: "2024-04-25T14:35:00Z"
+          executed_at: null
 
     CommandDetails:
       type: object
       properties:
         command_id:
           type: string
+          format: uuid
+          description: Уникальный идентификатор команды
         device_id:
           type: string
+          format: uuid
+          description: Идентификатор устройства, которому отправлена команда
         command_type:
           type: string
+          description: Тип команды
         parameters:
           type: object
+          description: Параметры команды
         status:
           type: string
           enum: [queued, executed, failed]
+          description: Статус выполнения команды
         created_at:
           type: string
           format: date-time
+          description: Дата и время создания команды
         executed_at:
           type: string
           format: date-time
+          description: Дата и время выполнения команды (если уже выполнена)
+      example:
+        command_id: "750e8400-e29b-41d4-a716-446655440001"
+        device_id: "550e8400-e29b-41d4-a716-446655440003"
+        command_type: "getData"
+        parameters: {}
+        status: "queued"
+        created_at: "2024-04-25T14:35:00Z"
+        executed_at: null
 
     Schedule:
       type: object
       properties:
         id:
           type: string
+          format: uuid
+          description: Уникальный идентификатор расписания
         device_id:
           type: string
+          format: uuid
+          description: Идентификатор устройства, для которого создано расписание
         schedule_type:
           type: string
           enum: [interval, range, custom_times, periodic, sensor_periodic]
+          description: Тип расписания
         interval:
           type: integer
+          description: Интервал в минутах (для periodic) или секундах (для sensor_periodic)
         time_ranges:
           type: array
           items:
             $ref: '#/components/schemas/TimeRange'
+          description: Временные диапазоны (для типа range)
         custom_times:
           type: array
           items:
             $ref: '#/components/schemas/CustomTime'
+          description: Конкретные времена (для типа custom_times)
         volume:
           type: number
+          description: Объем воды в мл (для полива)
         createdAt:
           type: string
           format: date-time
+          description: Дата и время создания расписания
         updatedAt:
           type: string
           format: date-time
+          description: Дата и время последнего обновления расписания
+      example:
+        id: "850e8400-e29b-41d4-a716-446655440001"
+        device_id: "550e8400-e29b-41d4-a716-446655440003"
+        schedule_type: "sensor_periodic"
+        interval: 300
+        time_ranges: null
+        custom_times: null
+        volume: null
+        createdAt: "2024-04-25T14:40:00Z"
+        updatedAt: "2024-04-25T14:40:00Z"
 
     NewSchedule:
       type: object
@@ -1569,18 +3063,53 @@ components:
         schedule_type:
           type: string
           enum: [interval, range, custom_times, periodic, sensor_periodic]
+          description: Тип расписания
         interval:
           type: integer
+          description: Интервал в минутах (для periodic) или секундах (для sensor_periodic)
         time_ranges:
           type: array
           items:
             $ref: '#/components/schemas/TimeRange'
+          description: Временные диапазоны (для типа range)
         custom_times:
           type: array
           items:
             $ref: '#/components/schemas/CustomTime'
+          description: Конкретные времена (для типа custom_times)
         volume:
           type: number
+          description: Объем воды в мл (для полива)
+      examples:
+        sensor_periodic:
+          summary: Расписание для периодического опроса датчика
+          value:
+            schedule_type: "sensor_periodic"
+            interval: 300
+        range_lamp:
+          summary: Расписание для работы лампы по временным интервалам
+          value:
+            schedule_type: "range"
+            time_ranges:
+              - range: "08:00-12:00"
+                power: 100
+              - range: "16:00-20:00"
+                power: 75
+        irrigation_periodic:
+          summary: Расписание для периодического полива
+          value:
+            schedule_type: "periodic"
+            interval: 720
+            volume: 500
+        irrigation_custom:
+          summary: Расписание для полива в заданное время
+          value:
+            schedule_type: "custom_times"
+            custom_times:
+              - time: "08:00"
+                volume: 300
+              - time: "18:00"
+                volume: 400
 
     TimeRange:
       type: object
@@ -1590,10 +3119,16 @@ components:
       properties:
         range:
           type: string
-          description: Временной диапазон (HH:MM-HH:MM)
+          description: Временной диапазон в формате "HH:MM-HH:MM"
+          pattern: "^[0-2][0-9]:[0-5][0-9]-[0-2][0-9]:[0-5][0-9]$"
         power:
           type: number
-          description: Мощность в процентах
+          minimum: 0
+          maximum: 100
+          description: Мощность работы устройства в процентах (0-100)
+      example:
+        range: "08:00-12:00"
+        power: 75
 
     CustomTime:
       type: object
@@ -1603,26 +3138,45 @@ components:
       properties:
         time:
           type: string
-          description: Время в формате HH:MM
+          description: Время в формате "HH:MM"
+          pattern: "^[0-2][0-9]:[0-5][0-9]$"
         volume:
           type: number
-          description: Объём воды (мл)
+          minimum: 0
+          description: Объем воды в мл для полива
+      example:
+        time: "08:00"
+        volume: 300
 
     SensorStatistics:
       type: object
       properties:
         device_id:
           type: string
+          format: uuid
+          description: Идентификатор датчика
         name:
           type: string
-          description: Название сенсора
+          description: Название датчика
         location:
           type: string
-          description: Расположение сенсора
+          description: Расположение датчика
         data:
           type: array
           items:
             $ref: '#/components/schemas/GroupedDataPoint'
+          description: Точки данных, сгруппированные по выбранному интервалу
+      example:
+        device_id: "550e8400-e29b-41d4-a716-446655440003"
+        name: "Датчик температуры и влажности"
+        location: "Теплица №1, полка 2"
+        data:
+          - timestamp: "2024-04-25T12:00:00Z"
+            value: 23.5
+          - timestamp: "2024-04-25T13:00:00Z"
+            value: 24.2
+          - timestamp: "2024-04-25T14:00:00Z"
+            value: 24.8
 
     GroupedDataPoint:
       type: object
@@ -1630,19 +3184,31 @@ components:
         timestamp:
           type: string
           format: date-time
+          description: Метка времени для группы данных
         value:
           type: number
+          description: Среднее значение параметра для данного интервала
+      example:
+        timestamp: "2024-04-25T12:00:00Z"
+        value: 23.5
 
     ApiKey:
       type: object
       properties:
         key:
           type: string
+          description: Значение API-ключа
         description:
           type: string
+          description: Описание назначения ключа
         role:
           type: string
           enum: [read_only, management, admin]
+          description: Роль ключа, определяющая уровень доступа
+      example:
+        key: "cucumber"
+        description: "Ключ администратора"
+        role: "admin"
 
     NewApiKey:
       type: object
@@ -1652,20 +3218,33 @@ components:
       properties:
         key:
           type: string
+          description: Значение нового API-ключа
         description:
           type: string
+          description: Описание назначения ключа
         role:
           type: string
           enum: [read_only, management, admin]
+          description: Роль ключа, определяющая уровень доступа
+      example:
+        key: "new_api_key"
+        description: "Ключ для мобильного приложения"
+        role: "management"
 
     ApiKeyCreateResponse:
       type: object
       properties:
         message:
           type: string
-          example: Ключ создан.
+          description: Сообщение о результате операции
         apiKey:
           $ref: '#/components/schemas/ApiKey'
+      example:
+        message: "Ключ создан."
+        apiKey:
+          key: "new_api_key"
+          description: "Ключ для мобильного приложения"
+          role: "management"
 
     UpdateApiKeyRole:
       type: object
@@ -1675,12 +3254,43 @@ components:
         role:
           type: string
           enum: [read_only, management, admin]
+          description: Новая роль для ключа
+      example:
+        role: "management"
 
     ApiKeyUpdateResponse:
       type: object
       properties:
         message:
           type: string
-          example: Роль ключа обновлена.
+          description: Сообщение о результате операции
         apiKey:
           $ref: '#/components/schemas/ApiKey'
+      example:
+        message: "Роль ключа обновлена."
+        apiKey:
+          key: "pumpkin"
+          description: "Ключ с правами только на чтение"
+          role: "management"
+
+tags:
+  - name: Устройства
+    description: Управление устройствами (добавление, удаление, активация/деактивация)
+  - name: Команды
+    description: Отправка команд устройствам
+  - name: Расписания
+    description: Управление расписаниями для автоматизации работы устройств
+  - name: Фотографии
+    description: Работа с фотографиями, полученными с камер наблюдения
+  - name: Камеры
+    description: Операции, специфичные для камер наблюдения
+  - name: Статистика
+    description: Получение агрегированной статистики с датчиков
+  - name: Хранилище
+    description: Управление хранилищем фотографий
+  - name: Статус устройств
+    description: Получение информации о состоянии устройств
+  - name: Управление ключами
+    description: Управление API-ключами и правами доступа
+  - name: Авторизация
+    description: Проверка прав доступа и аутентификации

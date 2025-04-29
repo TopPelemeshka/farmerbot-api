@@ -1,0 +1,126 @@
+{
+    "description": "Подключение устройства по Bluetooth или Bluetooth Low Energy (BLE)",
+    "hasPort": false,
+    "configFields": [
+      {
+        "name": "mac_address",
+        "type": "string",
+        "description": "MAC-адрес Bluetooth-устройства",
+        "required": true,
+        "comment": "MAC-адрес устройства в формате XX:XX:XX:XX:XX:XX или XXX-XXX-XXX-XXX"
+      },
+      {
+        "name": "connection_type",
+        "type": "string",
+        "description": "Тип Bluetooth-подключения",
+        "required": true,
+        "default": "ble",
+        "options": ["ble", "classic", "auto"],
+        "comment": "ble - Bluetooth Low Energy, classic - Bluetooth Classic, auto - автоматическое определение"
+      },
+      {
+        "name": "service_uuid",
+        "type": "string",
+        "description": "UUID сервиса BLE",
+        "required": false,
+        "comment": "UUID сервиса для подключения к устройству BLE. Например: '180F' для стандартного сервиса уровня заряда батареи"
+      },
+      {
+        "name": "characteristic_uuid",
+        "type": "string",
+        "description": "UUID характеристики BLE",
+        "required": false,
+        "comment": "UUID характеристики для чтения/записи данных. Например: '2A19' для уровня заряда батареи"
+      },
+      {
+        "name": "device_name",
+        "type": "string",
+        "description": "Имя Bluetooth-устройства",
+        "required": false,
+        "comment": "Имя устройства, используется для поиска, если MAC-адрес неизвестен"
+      },
+      {
+        "name": "pin_code",
+        "type": "string",
+        "description": "PIN-код для сопряжения",
+        "required": false,
+        "sensitive": true,
+        "comment": "PIN-код для сопряжения с Bluetooth-устройством (только для Bluetooth Classic)"
+      },
+      {
+        "name": "auto_reconnect",
+        "type": "boolean",
+        "description": "Автоматическое переподключение",
+        "required": false,
+        "default": true,
+        "comment": "Автоматически переподключаться при потере связи"
+      },
+      {
+        "name": "scan_duration",
+        "type": "number",
+        "description": "Продолжительность сканирования (с)",
+        "required": false,
+        "default": 5,
+        "min": 1,
+        "max": 60,
+        "comment": "Продолжительность сканирования при поиске устройства, в секундах"
+      },
+      {
+        "name": "connection_timeout",
+        "type": "number",
+        "description": "Таймаут подключения (с)",
+        "required": false,
+        "default": 10,
+        "min": 1,
+        "max": 60,
+        "comment": "Максимальное время ожидания подключения к устройству, в секундах"
+      },
+      {
+        "name": "mtu_size",
+        "type": "number",
+        "description": "Размер MTU",
+        "required": false,
+        "min": 23,
+        "max": 517,
+        "comment": "Максимальный размер единицы передачи для BLE. По умолчанию 23 байта, но многие устройства поддерживают больший размер"
+      },
+      {
+        "name": "device_model",
+        "type": "string",
+        "description": "Модель устройства",
+        "required": false,
+        "options": ["mi_flora", "mi_temp", "mi_scale", "govee", "inkbird", "generic", "custom"],
+        "comment": "Модель устройства для автоматической настройки сервисов и характеристик"
+      }
+    ],
+    "globalConfig": {
+      "comment": "Глобальные настройки для Bluetooth-интерфейса",
+      "adapter": "hci0",
+      "defaultConnectionType": "ble",
+      "defaultScanDuration": 5,
+      "defaultConnectionTimeout": 10,
+      "powersave": false,
+      "autoScan": {
+        "enabled": true,
+        "interval": 300,
+        "duration": 5
+      },
+      "known_devices": [],
+      "security": {
+        "bondingRequired": false,
+        "mitm": false,
+        "secureConnection": false
+      },
+      "library": "noble"
+    },
+    "comments": {
+      "general": "Настройки для устройств, подключаемых по Bluetooth или Bluetooth Low Energy (BLE). BLE обычно используется для датчиков с низким энергопотреблением.",
+      "hardware_notes": "Для работы с Bluetooth требуется Bluetooth-адаптер и соответствующие драйверы. Для BLE рекомендуется Bluetooth 4.0 или выше.",
+      "installation": "На Linux-системах для работы с BLE требуются пакеты bluetooth, bluez, libbluetooth-dev и могут потребоваться права sudo.",
+      "ble_specifics": "BLE использует модель GATT с сервисами и характеристиками. Сервисы группируют характеристики, а характеристики содержат данные или позволяют управлять устройством.",
+      "scanning": "Для поиска устройств BLE используется сканирование. Оно может быть активным или пассивным и требует значительного энергопотребления.",
+      "signal_strength": "Качество связи по Bluetooth сильно зависит от расстояния и препятствий. Рекомендуемое расстояние - не более 10 метров для стабильной работы.",
+      "troubleshooting": "При проблемах с Bluetooth:\n1. Проверьте, включен ли Bluetooth-адаптер (rfkill list)\n2. Убедитесь, что устройство находится в диапазоне действия\n3. Для BLE проверьте уровень заряда устройства\n4. Перезапустите службу Bluetooth (sudo systemctl restart bluetooth)\n5. Проверьте совместимость версий Bluetooth",
+      "example": "Пример настройки для Mi Flora: mac_address='C4:7C:8D:6X:X5:X2', connection_type='ble', service_uuid='00001204-0000-1000-8000-00805f9b34fb', device_model='mi_flora'"
+    }
+  }

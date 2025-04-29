@@ -77,7 +77,7 @@ describe('Interfaces API', () => {
         type: 'sensor',
         name: 'Test USB Sensor',
         location: 'Test Location',
-        module: 'moduleA',
+        module: 'test_sensor_basic',
         port: null, // порт не требуется для USB
         interface_type: 'USB',
         interface_config: {} // конфигурация не требуется для USB
@@ -96,7 +96,7 @@ describe('Interfaces API', () => {
         type: 'lamp',
         name: 'Test COM Lamp',
         location: 'Test Location',
-        module: 'moduleA',
+        module: 'test_lamp_basic',
         port: 1, // порт Arduino
         interface_type: 'COM',
         interface_config: {
@@ -122,7 +122,7 @@ describe('Interfaces API', () => {
         type: 'irrigation',
         name: 'Test RS485 Irrigation',
         location: 'Test Location',
-        module: 'moduleA',
+        module: 'test_irrigation_basic',
         port: 2, // порт на устройстве
         interface_type: 'RS485',
         interface_config: {
@@ -147,7 +147,7 @@ describe('Interfaces API', () => {
         type: 'ventilation',
         name: 'Test GPIO Ventilation',
         location: 'Test Location',
-        module: 'moduleA',
+        module: 'test_ventilation_basic',
         port: 18, // GPIO пин
         interface_type: 'GPIO',
         interface_config: {
@@ -170,7 +170,7 @@ describe('Interfaces API', () => {
         type: 'sensor',
         name: 'Test I2C Sensor',
         location: 'Test Location',
-        module: 'moduleA',
+        module: 'test_sensor_basic',
         interface_type: 'I2C',
         interface_config: {
           i2c_address: '0x76',
@@ -193,7 +193,7 @@ describe('Interfaces API', () => {
         type: 'camera',
         name: 'Test WiFi Camera',
         location: 'Test Location',
-        module: 'moduleA',
+        module: 'test_camera_basic',
         interface_type: 'WiFi',
         interface_config: {
           ip_address: '192.168.1.100',
@@ -217,7 +217,7 @@ describe('Interfaces API', () => {
         type: 'lamp',
         name: 'Test Custom Interface Lamp',
         location: 'Test Location',
-        module: 'moduleA',
+        module: 'test_lamp_basic',
         port: 3, // опциональный порт
         interface_type: 'Other',
         interface_config: {
@@ -247,7 +247,7 @@ describe('Interfaces API', () => {
         type: 'sensor',
         name: 'Test Invalid RS485 Sensor',
         location: 'Test Location',
-        module: 'moduleA',
+        module: 'test_sensor_basic',
         interface_type: 'RS485',
         interface_config: {
           // отсутствует обязательный параметр device_address

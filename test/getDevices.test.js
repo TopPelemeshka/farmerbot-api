@@ -26,7 +26,7 @@ describe('GET /devices', () => {
       type: 'sensor',
       name: 'Test Sensor',
       location: 'Test Location',
-      module: 'moduleA',
+      module: 'test_sensor_basic',
       port: 5678,
       interface_type: 'USB', // Добавлено обязательное поле
       performance: 2000,

@@ -1,0 +1,75 @@
+{
+    "description": "Подключение устройства через COM-порт (например, Arduino)",
+    "hasPort": true,
+    "configFields": [
+      {
+        "name": "com_port",
+        "type": "string",
+        "description": "Номер COM-порта, к которому подключено устройство (например, COM3, /dev/ttyUSB0)",
+        "required": true,
+        "comment": "Укажите номер COM-порта, куда подключено устройство. На Windows это обычно COM1, COM2 и т.д. На Linux - /dev/ttyUSB0, /dev/ttyACM0 и т.д."
+      },
+      {
+        "name": "baud_rate",
+        "type": "number",
+        "description": "Скорость передачи данных (бод)",
+        "required": true,
+        "default": 9600,
+        "options": [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200],
+        "comment": "Должна совпадать со скоростью, указанной в прошивке подключаемого устройства"
+      },
+      {
+        "name": "data_bits",
+        "type": "number",
+        "description": "Биты данных",
+        "required": false,
+        "default": 8,
+        "options": [5, 6, 7, 8],
+        "comment": "Обычно 8 для большинства устройств"
+      },
+      {
+        "name": "parity",
+        "type": "string",
+        "description": "Контроль четности",
+        "required": false,
+        "default": "none",
+        "options": ["none", "even", "odd", "mark", "space"],
+        "comment": "none - без контроля четности, even - четный, odd - нечетный"
+      },
+      {
+        "name": "stop_bits",
+        "type": "number",
+        "description": "Стоповые биты",
+        "required": false,
+        "default": 1,
+        "options": [1, 1.5, 2],
+        "comment": "Количество стоповых битов, обычно 1"
+      },
+      {
+        "name": "timeout",
+        "type": "number",
+        "description": "Таймаут чтения в миллисекундах",
+        "required": false,
+        "default": 1000,
+        "min": 100,
+        "max": 30000,
+        "comment": "Время ожидания ответа от устройства в миллисекундах"
+      }
+    ],
+    "globalConfig": {
+      "comment": "Эта секция содержит глобальные настройки для всех COM-портов. Обычно не требует изменений.",
+      "defaultBaudRate": 9600,
+      "defaultDataBits": 8,
+      "defaultParity": "none",
+      "defaultStopBits": 1,
+      "defaultTimeout": 1000,
+      "autoReconnect": true,
+      "reconnectAttempts": 3,
+      "reconnectDelay": 2000
+    },
+    "comments": {
+      "general": "Этот файл содержит настройки для COM-порта. COM-порт используется для последовательного подключения устройств, таких как Arduino и другие микроконтроллеры.",
+      "troubleshooting": "Если у вас проблемы с подключением:\n1. Проверьте номер порта\n2. Убедитесь, что скорость (baud_rate) соответствует скорости в коде устройства\n3. Проверьте подключение кабеля\n4. На Linux, проверьте права на порт: sudo chmod 666 /dev/ttyUSB0",
+      "example": "Пример настройки для Arduino: com_port='COM3', baud_rate=9600, data_bits=8, parity='none', stop_bits=1"
+    }
+  }

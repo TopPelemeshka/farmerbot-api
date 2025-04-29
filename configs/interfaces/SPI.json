@@ -1,0 +1,114 @@
+{
+    "description": "Подключение устройства через шину SPI (Serial Peripheral Interface)",
+    "hasPort": true,
+    "configFields": [
+      {
+        "name": "spi_device",
+        "type": "string",
+        "description": "Устройство SPI",
+        "required": true,
+        "default": "/dev/spidev0.0",
+        "comment": "Путь к устройству SPI. Обычно /dev/spidev[шина].[устройство], например /dev/spidev0.0 для первого устройства на шине 0"
+      },
+      {
+        "name": "chip_select",
+        "type": "number",
+        "description": "Номер пина выбора чипа (CS/CE)",
+        "required": false,
+        "default": 0,
+        "min": 0,
+        "max": 1,
+        "comment": "Для многих устройств, CS/CE управляется автоматически. Используйте это поле, если требуется ручное управление CS/CE"
+      },
+      {
+        "name": "clock_speed",
+        "type": "number",
+        "description": "Скорость тактирования (Гц)",
+        "required": false,
+        "default": 1000000,
+        "options": [500000, 1000000, 2000000, 4000000, 8000000, 16000000, 32000000],
+        "comment": "Скорость шины SPI в герцах. Максимальная скорость зависит от устройства и длины проводов"
+      },
+      {
+        "name": "mode",
+        "type": "number",
+        "description": "Режим SPI",
+        "required": false,
+        "default": 0,
+        "options": [0, 1, 2, 3],
+        "comment": "Режим SPI определяет полярность (CPOL) и фазу (CPHA) тактового сигнала: 0 (0,0), 1 (0,1), 2 (1,0), 3 (1,1)"
+      },
+      {
+        "name": "bit_order",
+        "type": "string",
+        "description": "Порядок битов",
+        "required": false,
+        "default": "msbfirst",
+        "options": ["msbfirst", "lsbfirst"],
+        "comment": "msbfirst - старший бит первым (Most Significant Bit First), lsbfirst - младший бит первым (Least Significant Bit First)"
+      },
+      {
+        "name": "word_length",
+        "type": "number",
+        "description": "Длина слова (бит)",
+        "required": false,
+        "default": 8,
+        "options": [8, 16, 32],
+        "comment": "Длина слова при передаче данных. Обычно 8 бит (1 байт)"
+      },
+      {
+        "name": "device_model",
+        "type": "string",
+        "description": "Модель устройства SPI",
+        "required": false,
+        "options": [
+          "MCP3008", "MCP3004", "MCP3208", "MCP3204", 
+          "MAX31855", "MAX31865", "MCP23S17", "CAN-SPI",
+          "ADXL345", "BMP280", "MFRC522", "custom"
+        ],
+        "comment": "Модель устройства для автоматической настройки регистров и команд"
+      },
+      {
+        "name": "register_map",
+        "type": "object",
+        "description": "Карта регистров устройства",
+        "required": false,
+        "comment": "Для custom-устройств: описание адресов регистров и их функций. Например: {\"config\": 0x00, \"data\": 0x01}"
+      }
+    ],
+    "globalConfig": {
+      "comment": "Глобальные настройки для SPI-интерфейса",
+      "defaultClockSpeed": 1000000,
+      "defaultMode": 0,
+      "defaultWordLength": 8,
+      "defaultBitOrder": "msbfirst",
+      "busMapping": {
+        "0": {
+          "mosi_pin": 10,
+          "miso_pin": 9,
+          "sclk_pin": 11,
+          "ce0_pin": 8,
+          "ce1_pin": 7
+        },
+        "1": {
+          "mosi_pin": 20,
+          "miso_pin": 19,
+          "sclk_pin": 21,
+          "ce0_pin": 18,
+          "ce1_pin": 17
+        }
+      },
+      "autoDetectDevices": false,
+      "maxTransferSize": 4096
+    },
+    "comments": {
+      "general": "Настройки для устройств, подключаемых по шине SPI. SPI - это синхронный последовательный интерфейс с выделенными линиями для ведущего и ведомого устройств (MOSI, MISO) и общей линией тактирования (SCLK).",
+      "hardware_notes": "Для работы SPI на Raspberry Pi необходимо включить интерфейс SPI в настройках системы (raspi-config или /boot/config.txt).",
+      "pin_connections": "Стандартное подключение SPI требует минимум 4 провода: MOSI, MISO, SCLK и CS/CE (выбор чипа). При подключении нескольких устройств, каждое должно иметь отдельную линию CS/CE.",
+      "speed_considerations": "Хотя теоретически SPI поддерживает высокие скорости, на практике максимальная скорость ограничена качеством проводов, их длиной и возможностями устройства.",
+      "mode_details": "Режимы SPI определяют состояние тактового сигнала в состоянии покоя (CPOL) и момент выборки данных (CPHA):\n- Режим 0 (CPOL=0, CPHA=0): сигнал SCLK низкий в покое, данные выбираются на переднем фронте\n- Режим 1 (CPOL=0, CPHA=1): сигнал SCLK низкий в покое, данные выбираются на заднем фронте\n- Режим 2 (CPOL=1, CPHA=0): сигнал SCLK высокий в покое, данные выбираются на заднем фронте\n- Режим 3 (CPOL=1, CPHA=1): сигнал SCLK высокий в покое, данные выбираются на переднем фронте",
+      "advantages": "SPI обеспечивает высокую скорость передачи данных, полнодуплексную связь и простой протокол, что делает его популярным для подключения сенсоров, АЦП/ЦАП, SD-карт и дисплеев.",
+      "troubleshooting": "При проблемах с SPI:\n1. Проверьте, что интерфейс SPI включен в системе\n2. Убедитесь, что все соединения выполнены правильно\n3. Проверьте, что выбран правильный режим SPI для устройства\n4. При подключении нескольких устройств, убедитесь, что каждое имеет уникальный CS/CE\n5. При высоких скоростях, сократите длину проводов или используйте экранированные кабели",
+      "example": "Пример настройки для АЦП MCP3008: spi_device='/dev/spidev0.0', clock_speed=1000000, mode=0, device_model='MCP3008'"
+    }
+  }

@@ -1,273 +1,123 @@
 // src/config/interfaces.js
 
+const fs = require('fs');
+const path = require('path');
+const logger = require('../utils/logger');
+
 /**
- * Конфигурация доступных интерфейсов подключения для устройств
+ * Загружает конфигурации интерфейсов из JSON-файлов
+ * @returns {Object} - Объект с конфигурациями интерфейсов
  */
-const interfacesConfig = {
-  // USB-интерфейс (прямое подключение устройств через USB)
-  USB: {
-    description: 'Подключение устройства напрямую через USB-порт',
-    hasPort: false,
-    configFields: [],
-    globalConfig: {},
-  },
+function loadInterfaceConfigs() {
+  const interfaces = {};
+  const configDir = path.join(process.cwd(), 'configs', 'interfaces');
   
-  // COM-порт (для устройств, подключающихся через последовательный порт)
-  COM: {
-    description: 'Подключение устройства через COM-порт (например, Arduino)',
-    hasPort: true,
-    configFields: [
-      {
-        name: 'com_port',
-        type: 'string',
-        description: 'Номер COM-порта, к которому подключено устройство (например, COM3, /dev/ttyUSB0)',
-        required: true
-      },
-      {
-        name: 'baud_rate',
-        type: 'number',
-        description: 'Скорость передачи данных (бод)',
-        required: true,
-        default: 9600,
-        options: [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200]
-      },
-      {
-        name: 'data_bits',
-        type: 'number',
-        description: 'Биты данных',
-        required: false,
-        default: 8,
-        options: [5, 6, 7, 8]
-      },
-      {
-        name: 'parity',
-        type: 'string',
-        description: 'Контроль четности',
-        required: false,
-        default: 'none',
-        options: ['none', 'even', 'odd', 'mark', 'space']
-      },
-      {
-        name: 'stop_bits',
-        type: 'number',
-        description: 'Стоповые биты',
-        required: false,
-        default: 1,
-        options: [1, 1.5, 2]
-      }
-    ],
-    globalConfig: {},
-  },
-  
-  // RS485 (промышленная шина, подходит для удаленных устройств)
-  RS485: {
-    description: 'Подключение устройства через шину RS-485',
-    hasPort: true,
-    configFields: [
-      {
-        name: 'device_address',
-        type: 'number',
-        description: 'Адрес устройства на шине RS-485 (1-255)',
-        required: true,
-        min: 1,
-        max: 255
-      },
-      {
-        name: 'protocol',
-        type: 'string',
-        description: 'Протокол обмена данными',
-        required: false,
-        default: 'modbus',
-        options: ['modbus', 'custom']
-      }
-    ],
-    globalConfig: {
-      adapter_port: 'COM14',
-      baud_rate: 9600,
-      parity: 'none',
-      stop_bits: 1,
-      data_bits: 8,
-      timeout: 5000 // Таймаут в миллисекундах
-    },
-  },
-  
-  // GPIO (прямое подключение к пинам Raspberry Pi)
-  GPIO: {
-    description: 'Прямое подключение к GPIO-пинам Raspberry Pi',
-    hasPort: true,
-    configFields: [
-      {
-        name: 'pin_mode',
-        type: 'string',
-        description: 'Режим работы GPIO пина',
-        required: true,
-        default: 'output',
-        options: ['input', 'output', 'pwm']
-      },
-      {
-        name: 'pull_up_down',
-        type: 'string',
-        description: 'Подтяжка пина',
-        required: false,
-        default: 'none',
-        options: ['none', 'pull_up', 'pull_down']
-      }
-    ],
-    globalConfig: {},
-  },
-  
-  // I2C (для различных датчиков и устройств)
-  I2C: {
-    description: 'Подключение через шину I2C (для датчиков и микросхем)',
-    hasPort: false,
-    configFields: [
-      {
-        name: 'i2c_address',
-        type: 'string',
-        description: 'I2C адрес устройства в шестнадцатеричном формате (например, 0x76)',
-        required: true
-      },
-      {
-        name: 'i2c_bus',
-        type: 'number',
-        description: 'Номер шины I2C',
-        required: false,
-        default: 1,
-        options: [0, 1]
-      }
-    ],
-    globalConfig: {},
-  },
-  
-  // SPI (для высокоскоростных устройств)
-  SPI: {
-    description: 'Подключение через шину SPI (для высокоскоростных устройств)',
-    hasPort: false,
-    configFields: [
-      {
-        name: 'spi_device',
-        type: 'number',
-        description: 'Номер устройства SPI (CS пин)',
-        required: true,
-        default: 0,
-        options: [0, 1, 2, 3]
-      },
-      {
-        name: 'spi_speed',
-        type: 'number',
-        description: 'Скорость SPI в Гц',
-        required: false,
-        default: 1000000
-      },
-      {
-        name: 'spi_mode',
-        type: 'number',
-        description: 'Режим SPI (0-3)',
-        required: false,
-        default: 0,
-        options: [0, 1, 2, 3]
-      }
-    ],
-    globalConfig: {},
-  },
-  
-  // Bluetooth
-  Bluetooth: {
-    description: 'Беспроводное подключение через Bluetooth',
-    hasPort: false,
-    configFields: [
-      {
-        name: 'mac_address',
-        type: 'string',
-        description: 'MAC-адрес устройства Bluetooth (например, 00:11:22:33:44:55)',
-        required: true
-      },
-      {
-        name: 'service_uuid',
-        type: 'string',
-        description: 'UUID сервиса Bluetooth (для BLE)',
-        required: false
-      }
-    ],
-    globalConfig: {},
-  },
-  
-  // WiFi
-  WiFi: {
-    description: 'Беспроводное подключение через WiFi',
-    hasPort: false,
-    configFields: [
-      {
-        name: 'ip_address',
-        type: 'string',
-        description: 'IP-адрес устройства',
-        required: true
-      },
-      {
-        name: 'port',
-        type: 'number',
-        description: 'Порт для подключения',
-        required: true,
-        default: 80
-      },
-      {
-        name: 'protocol',
-        type: 'string',
-        description: 'Протокол связи',
-        required: false,
-        default: 'http',
-        options: ['http', 'https', 'mqtt', 'tcp', 'udp']
-      }
-    ],
-    globalConfig: {},
-  },
-  
-  // Камера Raspberry Pi
-  RaspberryPiCamera: {
-    description: 'Камера для Raspberry Pi, подключенная через CSI-интерфейс',
-    hasPort: false,
-    configFields: [
-      {
-        name: 'resolution',
-        type: 'string',
-        description: 'Разрешение камеры (например, 1920x1080)',
-        required: false,
-        default: '1280x720'
-      },
-      {
-        name: 'framerate',
-        type: 'number',
-        description: 'Частота кадров',
-        required: false,
-        default: 30
-      },
-      {
-        name: 'rotation',
-        type: 'number',
-        description: 'Поворот изображения в градусах',
-        required: false,
-        default: 0,
-        options: [0, 90, 180, 270]
-      }
-    ],
-    globalConfig: {},
-  },
-  
-  // Другое (для специфических устройств и подключений)
-  Other: {
-    description: 'Специфический или нестандартный интерфейс подключения',
-    hasPort: true,
-    configFields: [
-      {
-        name: 'custom_config',
-        type: 'object',
-        description: 'Пользовательская конфигурация в формате JSON',
-        required: false
-      }
-    ],
-    globalConfig: {},
+  // Проверяем существование директории
+  if (!fs.existsSync(configDir)) {
+    logger.warn(`Директория с конфигурациями интерфейсов не существует: ${configDir}. Создаем...`);
+    try {
+      fs.mkdirSync(configDir, { recursive: true });
+      logger.info(`Создана директория для конфигураций интерфейсов: ${configDir}`);
+    } catch (error) {
+      logger.error(`Ошибка при создании директории для конфигураций интерфейсов: ${error.message}`);
+      return getDefaultInterfaces(); // Возвращаем дефолтные интерфейсы при ошибке
+    }
   }
-};
+  
+  // Загружаем все JSON-файлы из директории
+  try {
+    const files = fs.readdirSync(configDir).filter(file => file.endsWith('.json'));
+    
+    if (files.length === 0) {
+      logger.warn(`Не найдено файлов конфигурации интерфейсов в ${configDir}. Используем дефолтные конфигурации.`);
+      return getDefaultInterfaces();
+    }
+    
+    for (const file of files) {
+      try {
+        const interfaceName = path.basename(file, '.json');
+        const configPath = path.join(configDir, file);
+        const configContent = fs.readFileSync(configPath, 'utf8');
+        const interfaceConfig = JSON.parse(configContent);
+        
+        // Добавляем загруженную конфигурацию в объект с интерфейсами
+        interfaces[interfaceName] = interfaceConfig;
+        logger.info(`Загружена конфигурация интерфейса: ${interfaceName}`);
+      } catch (error) {
+        logger.error(`Ошибка при загрузке конфигурации интерфейса из ${file}: ${error.message}`);
+      }
+    }
+    
+    // Если ни один файл не удалось загрузить, используем дефолтные конфигурации
+    if (Object.keys(interfaces).length === 0) {
+      logger.warn('Не удалось загрузить ни одной конфигурации интерфейса. Используем дефолтные конфигурации.');
+      return getDefaultInterfaces();
+    }
+    
+    return interfaces;
+  } catch (error) {
+    logger.error(`Ошибка при чтении директории конфигураций интерфейсов: ${error.message}`);
+    return getDefaultInterfaces();
+  }
+}
+
+/**
+ * Возвращает дефолтные конфигурации интерфейсов
+ * @returns {Object} - Объект с дефолтными конфигурациями интерфейсов
+ */
+function getDefaultInterfaces() {
+  return {
+    // Минимальный набор дефолтных интерфейсов
+    USB: {
+      description: 'Подключение устройства напрямую через USB-порт',
+      hasPort: false,
+      configFields: [],
+      globalConfig: {}
+    },
+    COM: {
+      description: 'Подключение устройства через COM-порт (например, Arduino)',
+      hasPort: true,
+      configFields: [
+        {
+          name: 'com_port',
+          type: 'string',
+          description: 'Номер COM-порта, к которому подключено устройство',
+          required: true
+        },
+        {
+          name: 'baud_rate',
+          type: 'number',
+          description: 'Скорость передачи данных (бод)',
+          required: true,
+          default: 9600,
+          options: [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200]
+        }
+      ],
+      globalConfig: {}
+    },
+    RS485: {
+      description: 'Подключение устройства через шину RS-485',
+      hasPort: true,
+      configFields: [
+        {
+          name: 'device_address',
+          type: 'number',
+          description: 'Адрес устройства на шине RS-485 (1-255)',
+          required: true,
+          min: 1,
+          max: 255
+        }
+      ],
+      globalConfig: {
+        adapter_port: 'COM1',
+        baud_rate: 9600
+      }
+    }
+  };
+}
+
+// Загружаем конфигурации интерфейсов при старте модуля
+const interfacesConfig = loadInterfaceConfigs();
 
 /**
  * Получить список доступных интерфейсов для фронтенда
@@ -300,6 +150,40 @@ const getInterfaceGlobalConfig = (interfaceType) => {
 };
 
 /**
+ * Сохранить глобальную конфигурацию интерфейса
+ * @param {string} interfaceType - Тип интерфейса
+ * @param {Object} config - Обновленная глобальная конфигурация
+ * @returns {boolean} Успешно ли сохранена конфигурация
+ */
+const saveInterfaceGlobalConfig = (interfaceType, config) => {
+  try {
+    if (!interfacesConfig[interfaceType]) {
+      logger.error(`Попытка сохранения глобальной конфигурации для несуществующего интерфейса: ${interfaceType}`);
+      return false;
+    }
+    
+    // Обновляем глобальную конфигурацию в памяти
+    interfacesConfig[interfaceType].globalConfig = { ...config };
+    
+    // Сохраняем обновленную конфигурацию в файл
+    const configDir = path.join(process.cwd(), 'configs', 'interfaces');
+    const configPath = path.join(configDir, `${interfaceType}.json`);
+    
+    if (!fs.existsSync(configDir)) {
+      fs.mkdirSync(configDir, { recursive: true });
+    }
+    
+    fs.writeFileSync(configPath, JSON.stringify(interfacesConfig[interfaceType], null, 2));
+    logger.info(`Глобальная конфигурация интерфейса ${interfaceType} успешно сохранена в файл`);
+    
+    return true;
+  } catch (error) {
+    logger.error(`Ошибка при сохранении глобальной конфигурации интерфейса ${interfaceType}: ${error.message}`);
+    return false;
+  }
+};
+
+/**
  * Проверка валидности конфигурации интерфейса
  * @param {string} interfaceType - Тип интерфейса
  * @param {Object} config - Конфигурация для проверки
@@ -320,17 +204,95 @@ const validateInterfaceConfig = (interfaceType, config) => {
   }
   
   configFields.forEach(field => {
-    if (field.required && config && (config[field.name] === undefined || config[field.name] === null)) {
+    if (field.required && (!config || config[field.name] === undefined || config[field.name] === null)) {
       errors.push(`Обязательное поле ${field.name} отсутствует в конфигурации интерфейса ${interfaceType}`);
+    } else if (config && config[field.name] !== undefined) {
+      // Проверка типа данных
+      if (field.type === 'number' && typeof config[field.name] !== 'number') {
+        errors.push(`Поле ${field.name} должно быть числом`);
+      } else if (field.type === 'string' && typeof config[field.name] !== 'string') {
+        errors.push(`Поле ${field.name} должно быть строкой`);
+      }
+      
+      // Проверка минимального и максимального значения для чисел
+      if (field.type === 'number') {
+        if (field.min !== undefined && config[field.name] < field.min) {
+          errors.push(`Поле ${field.name} должно быть не меньше ${field.min}`);
+        }
+        if (field.max !== undefined && config[field.name] > field.max) {
+          errors.push(`Поле ${field.name} должно быть не больше ${field.max}`);
+        }
+      }
+      
+      // Проверка опций для полей с ограниченным набором значений
+      if (field.options && !field.options.includes(config[field.name])) {
+        errors.push(`Значение поля ${field.name} должно быть одним из: ${field.options.join(', ')}`);
+      }
     }
   });
   
   return errors;
 };
 
+/**
+ * Создать или обновить конфигурацию интерфейса
+ * @param {string} interfaceType - Тип интерфейса
+ * @param {Object} config - Конфигурация интерфейса
+ * @returns {Object} Результат операции с данными об успехе или ошибках
+ */
+const updateInterface = (interfaceType, config) => {
+  try {
+    if (!interfaceType || typeof interfaceType !== 'string') {
+      return { success: false, error: 'Не указан тип интерфейса' };
+    }
+    
+    // Проверяем, существует ли интерфейс
+    const existingInterface = interfacesConfig[interfaceType];
+    const isNew = !existingInterface;
+    
+    // Если интерфейс не существует, проверяем минимальные требования
+    if (isNew) {
+      if (!config.description || !config.configFields) {
+        return { 
+          success: false, 
+          error: 'Для создания нового интерфейса необходимы поля description и configFields' 
+        };
+      }
+    }
+    
+    // Для существующего интерфейса валидируем обновленные поля
+    const newConfig = isNew ? config : { ...existingInterface, ...config };
+    
+    // Сохраняем конфигурацию в файл
+    const configDir = path.join(process.cwd(), 'configs', 'interfaces');
+    const configPath = path.join(configDir, `${interfaceType}.json`);
+    
+    if (!fs.existsSync(configDir)) {
+      fs.mkdirSync(configDir, { recursive: true });
+    }
+    
+    fs.writeFileSync(configPath, JSON.stringify(newConfig, null, 2));
+    
+    // Обновляем конфигурацию в памяти
+    interfacesConfig[interfaceType] = newConfig;
+    
+    logger.info(`${isNew ? 'Создана' : 'Обновлена'} конфигурация интерфейса ${interfaceType}`);
+    
+    return { 
+      success: true, 
+      message: `Интерфейс ${interfaceType} успешно ${isNew ? 'создан' : 'обновлен'}` 
+    };
+  } catch (error) {
+    logger.error(`Ошибка при ${existingInterface ? 'обновлении' : 'создании'} интерфейса ${interfaceType}: ${error.message}`);
+    return { success: false, error: error.message };
+  }
+};
+
 module.exports = {
   interfacesConfig,
   getAvailableInterfaces,
   getInterfaceGlobalConfig,
-  validateInterfaceConfig
+  saveInterfaceGlobalConfig,
+  validateInterfaceConfig,
+  updateInterface
 };

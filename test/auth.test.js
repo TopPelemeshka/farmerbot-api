@@ -91,7 +91,7 @@ describe('Authentication and Authorization', () => {
         type: 'sensor',
         name: 'Test Sensor management key',
         location: 'Test',
-        module: 'moduleA',
+        module: 'test_sensor_basic',
         port: 9998,
         interface_type: 'USB', // Добавлено обязательное поле
         performance: 1000,

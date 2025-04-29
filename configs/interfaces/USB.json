@@ -1,0 +1,188 @@
+{
+    "description": "Прямое подключение устройства через USB-порт",
+    "hasPort": false,
+    "configFields": [
+      {
+        "name": "vendor_id",
+        "type": "string",
+        "description": "Идентификатор производителя (VID)",
+        "required": false,
+        "comment": "Идентификатор производителя USB-устройства в шестнадцатеричном формате (например, '0x1234' или '1234')"
+      },
+      {
+        "name": "product_id",
+        "type": "string",
+        "description": "Идентификатор продукта (PID)",
+        "required": false,
+        "comment": "Идентификатор продукта USB-устройства в шестнадцатеричном формате (например, '0xABCD' или 'ABCD')"
+      },
+      {
+        "name": "serial_number",
+        "type": "string",
+        "description": "Серийный номер устройства",
+        "required": false,
+        "comment": "Серийный номер устройства для точной идентификации при наличии нескольких одинаковых устройств"
+      },
+      {
+        "name": "device_path",
+        "type": "string",
+        "description": "Путь к устройству",
+        "required": false,
+        "comment": "Полный путь к устройству в системе (например, '/dev/ttyUSB0' или '/dev/bus/usb/001/004')"
+      },
+      {
+        "name": "product_name",
+        "type": "string",
+        "description": "Название продукта",
+        "required": false,
+        "comment": "Название продукта для более удобной идентификации устройства. Используется в логах и интерфейсе"
+      },
+      {
+        "name": "device_type",
+        "type": "string",
+        "description": "Тип USB-устройства",
+        "required": false,
+        "default": "generic",
+        "options": ["generic", "camera", "sensor", "storage", "hid", "audio", "custom"],
+        "comment": "Категория устройства для специфичной обработки"
+      },
+      {
+        "name": "protocol",
+        "type": "string",
+        "description": "Протокол обмена данными",
+        "required": false,
+        "default": "vendor_specific",
+        "options": ["vendor_specific", "hid", "mass_storage", "cdc", "midi", "audio", "video", "custom"],
+        "comment": "Протокол, используемый устройством для обмена данными"
+      },
+      {
+        "name": "interface_number",
+        "type": "number",
+        "description": "Номер интерфейса",
+        "required": false,
+        "min": 0,
+        "max": 255,
+        "comment": "Номер интерфейса для устройств с несколькими интерфейсами"
+      },
+      {
+        "name": "endpoint_in",
+        "type": "number",
+        "description": "Конечная точка для приема данных",
+        "required": false,
+        "comment": "Адрес конечной точки для приема данных от устройства"
+      },
+      {
+        "name": "endpoint_out",
+        "type": "number",
+        "description": "Конечная точка для отправки данных",
+        "required": false,
+        "comment": "Адрес конечной точки для отправки данных на устройство"
+      },
+      {
+        "name": "timeout",
+        "type": "number",
+        "description": "Таймаут операций (мс)",
+        "required": false,
+        "default": 5000,
+        "min": 100,
+        "max": 60000,
+        "comment": "Время ожидания ответа от устройства в миллисекундах"
+      },
+      {
+        "name": "transfer_size",
+        "type": "number",
+        "description": "Размер блока данных (байт)",
+        "required": false,
+        "default": 64,
+        "min": 1,
+        "max": 65536,
+        "comment": "Размер блока данных при обмене с устройством"
+      },
+      {
+        "name": "auto_reconnect",
+        "type": "boolean",
+        "description": "Автоматическое переподключение",
+        "required": false,
+        "default": true,
+        "comment": "Автоматически переподключаться при потере связи с устройством"
+      },
+      {
+        "name": "auto_initialize",
+        "type": "boolean",
+        "description": "Автоматическая инициализация",
+        "required": false,
+        "default": true,
+        "comment": "Автоматически инициализировать устройство при подключении"
+      },
+      {
+        "name": "init_commands",
+        "type": "array",
+        "description": "Команды инициализации",
+        "required": false,
+        "comment": "Массив команд для инициализации устройства при подключении. Каждая команда может быть строкой или массивом байтов"
+      }
+    ],
+    "globalConfig": {
+      "comment": "Глобальные настройки для USB-интерфейса",
+      "defaultTimeout": 5000,
+      "maxTransferSize": 65536,
+      "autoDetect": true,
+      "allowHotplug": true,
+      "usbResetOnConnect": false,
+      "exclusiveAccess": true,
+      "retryCount": 3,
+      "retryDelay": 1000,
+      "libusb": {
+        "defaultConfigurationIndex": 0,
+        "defaultInterfaceIndex": 0,
+        "debug": false
+      },
+      "usbDetector": {
+        "enabled": true,
+        "interval": 2000
+      },
+      "knownDevices": [
+        {
+          "name": "Arduino UNO",
+          "vendor_id": "2341",
+          "product_id": "0043"
+        },
+        {
+          "name": "Arduino Nano",
+          "vendor_id": "1A86",
+          "product_id": "7523"
+        },
+        {
+          "name": "FTDI USB-Serial",
+          "vendor_id": "0403",
+          "product_id": "6001"
+        },
+        {
+          "name": "CP2102 USB-Serial",
+          "vendor_id": "10C4",
+          "product_id": "EA60"
+        },
+        {
+          "name": "CH340 USB-Serial",
+          "vendor_id": "1A86",
+          "product_id": "7523"
+        },
+        {
+          "name": "Logitech Webcam C270",
+          "vendor_id": "046D",
+          "product_id": "0825",
+          "device_type": "camera"
+        }
+      ]
+    },
+    "comments": {
+      "general": "Настройки для прямого подключения устройств через USB-порт. Этот интерфейс используется для широкого спектра устройств: микроконтроллеров, камер, сенсоров и других.",
+      "hardware_notes": "USB-устройства питаются от шины USB. Обратите внимание, что Raspberry Pi и аналогичные устройства обеспечивают ограниченный ток (~500-1000 мА на все порты). Для устройств с высоким энергопотреблением используйте USB-хаб с питанием.",
+      "device_identification": "Для надежной идентификации USB-устройств используется комбинация VID (идентификатор производителя) и PID (идентификатор продукта). Эти значения можно получить с помощью команд lsusb (Linux) или Device Manager (Windows).",
+      "permissions": "В Linux для доступа к некоторым USB-устройствам требуются соответствующие права. Убедитесь, что пользователь имеет доступ к устройству, или создайте udev-правило.",
+      "driver_issues": "Некоторые устройства требуют специальных драйверов или работают через виртуальные COM-порты. В таких случаях рекомендуется использовать интерфейс COM вместо прямого USB.",
+      "hotplug": "Система поддерживает горячее подключение USB-устройств. При подключении нового устройства оно будет автоматически обнаружено и добавлено в список доступных устройств.",
+      "troubleshooting": "При проблемах с USB-устройствами:\n1. Проверьте физическое подключение кабеля\n2. Проверьте наличие устройства в системе (lsusb в Linux, Device Manager в Windows)\n3. Проверьте права доступа к устройству\n4. Попробуйте другой USB-порт или кабель\n5. Перезагрузите устройство\n6. Проверьте наличие необходимых драйверов",
+      "example": "Пример настройки для Arduino UNO: vendor_id='2341', product_id='0043', device_type='generic', protocol='vendor_specific'"
+    }
+  }

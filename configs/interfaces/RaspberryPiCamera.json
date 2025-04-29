@@ -1,0 +1,197 @@
+{
+    "description": "Подключение камеры Raspberry Pi через CSI-интерфейс",
+    "hasPort": false,
+    "configFields": [
+      {
+        "name": "resolution",
+        "type": "string",
+        "description": "Разрешение изображения",
+        "required": false,
+        "default": "1280x720",
+        "options": ["640x480", "800x600", "1280x720", "1920x1080", "2592x1944", "3280x2464"],
+        "comment": "Разрешение снимков. Максимальное разрешение зависит от модели камеры: 2592x1944 для v1, 3280x2464 для v2"
+      },
+      {
+        "name": "rotation",
+        "type": "number",
+        "description": "Угол поворота изображения",
+        "required": false,
+        "default": 0,
+        "options": [0, 90, 180, 270],
+        "comment": "Поворот изображения в градусах (по часовой стрелке)"
+      },
+      {
+        "name": "format",
+        "type": "string",
+        "description": "Формат изображения",
+        "required": false,
+        "default": "jpeg",
+        "options": ["jpeg", "png", "gif", "bmp", "raw"],
+        "comment": "Формат сохраняемых изображений. raw - формат RAW для максимального качества"
+      },
+      {
+        "name": "quality",
+        "type": "number",
+        "description": "Качество JPEG",
+        "required": false,
+        "default": 85,
+        "min": 1,
+        "max": 100,
+        "comment": "Качество сжатия для JPEG-изображений (1-100)"
+      },
+      {
+        "name": "brightness",
+        "type": "number",
+        "description": "Яркость",
+        "required": false,
+        "default": 50,
+        "min": 0,
+        "max": 100,
+        "comment": "Яркость изображения (0-100)"
+      },
+      {
+        "name": "contrast",
+        "type": "number",
+        "description": "Контрастность",
+        "required": false,
+        "default": 0,
+        "min": -100,
+        "max": 100,
+        "comment": "Контрастность изображения (-100 до 100)"
+      },
+      {
+        "name": "saturation",
+        "type": "number",
+        "description": "Насыщенность",
+        "required": false,
+        "default": 0,
+        "min": -100,
+        "max": 100,
+        "comment": "Насыщенность изображения (-100 до 100)"
+      },
+      {
+        "name": "sharpness",
+        "type": "number",
+        "description": "Резкость",
+        "required": false,
+        "default": 0,
+        "min": -100,
+        "max": 100,
+        "comment": "Резкость изображения (-100 до 100)"
+      },
+      {
+        "name": "iso",
+        "type": "number",
+        "description": "Светочувствительность ISO",
+        "required": false,
+        "options": [0, 100, 200, 400, 800, 1600],
+        "comment": "Светочувствительность (ISO). 0 - автоматический выбор"
+      },
+      {
+        "name": "exposure_mode",
+        "type": "string",
+        "description": "Режим экспозиции",
+        "required": false,
+        "default": "auto",
+        "options": ["auto", "night", "nightpreview", "backlight", "spotlight", "sports", "snow", "beach", "verylong", "fixedfps", "antishake", "fireworks"],
+        "comment": "Предустановленные режимы экспозиции для различных условий съемки"
+      },
+      {
+        "name": "awb_mode",
+        "type": "string",
+        "description": "Режим баланса белого",
+        "required": false,
+        "default": "auto",
+        "options": ["auto", "sunlight", "cloudy", "shade", "tungsten", "fluorescent", "incandescent", "flash", "horizon"],
+        "comment": "Режим автоматического баланса белого для различных условий освещения"
+      },
+      {
+        "name": "image_effect",
+        "type": "string",
+        "description": "Эффект изображения",
+        "required": false,
+        "default": "none",
+        "options": ["none", "negative", "solarize", "sketch", "denoise", "emboss", "oilpaint", "hatch", "gpen", "pastel", "watercolor", "film", "blur", "saturation", "colorswap", "washedout", "posterise", "colorpoint", "colorbalance", "cartoon", "deinterlace1", "deinterlace2"],
+        "comment": "Применение фильтров и эффектов к изображению"
+      },
+      {
+        "name": "led",
+        "type": "boolean",
+        "description": "Включить индикатор LED",
+        "required": false,
+        "default": true,
+        "comment": "Включение/выключение индикатора на камере при съемке"
+      },
+      {
+        "name": "metering_mode",
+        "type": "string",
+        "description": "Режим замера экспозиции",
+        "required": false,
+        "default": "average",
+        "options": ["average", "spot", "backlit", "matrix"],
+        "comment": "Режим определения экспозиции на основе различных областей кадра"
+      },
+      {
+        "name": "capture_timeout",
+        "type": "number",
+        "description": "Таймаут захвата (мс)",
+        "required": false,
+        "default": 5000,
+        "min": 1000,
+        "max": 30000,
+        "comment": "Максимальное время ожидания при захвате изображения (в миллисекундах)"
+      },
+      {
+        "name": "show_preview",
+        "type": "boolean",
+        "description": "Показывать предпросмотр",
+        "required": false,
+        "default": false,
+        "comment": "Показ предпросмотра на экране при наличии подключенного дисплея"
+      },
+      {
+        "name": "camera_version",
+        "type": "string",
+        "description": "Версия камеры",
+        "required": false,
+        "default": "auto",
+        "options": ["auto", "v1", "v2", "hq", "custom"],
+        "comment": "Версия камеры Raspberry Pi для оптимальных настроек"
+      },
+      {
+        "name": "use_libcamera",
+        "type": "boolean",
+        "description": "Использовать libcamera",
+        "required": false,
+        "default": false,
+        "comment": "Для Raspberry Pi OS Bullseye и новее: использовать libcamera вместо устаревшего raspistill"
+      }
+    ],
+    "globalConfig": {
+      "comment": "Глобальные настройки для камеры Raspberry Pi",
+      "defaultResolution": "1280x720",
+      "defaultFormat": "jpeg",
+      "defaultRotation": 0,
+      "defaultQuality": 85,
+      "tempDirectory": "/tmp/farmerbot-raspi-camera",
+      "useRaspistill": true,
+      "useLibcamera": false,
+      "raspistillPath": "/usr/bin/raspistill",
+      "libcameraStillPath": "/usr/bin/libcamera-still",
+      "v4l2Enabled": false,
+      "enableAutofocus": false,
+      "captureMethod": "command_line",
+      "autodetectCamera": true,
+      "timeBetweenCaptures": 1000
+    },
+    "comments": {
+      "general": "Настройки для официальной камеры Raspberry Pi, подключаемой через CSI-разъем. Поддерживаются модели v1 (5MP), v2 (8MP), HQ Camera (12.3MP) и другие совместимые камеры.",
+      "hardware_notes": "Камера подключается специальным шлейфом к CSI-порту Raspberry Pi. Убедитесь, что шлейф правильно подключен, и камера включена в настройках (sudo raspi-config → Interfacing Options → Camera).",
+      "software_requirements": "Для работы камеры требуется пакет raspistill/raspivid (на Raspberry Pi OS Buster и старше) или libcamera (на Bullseye и новее).",
+      "os_compatibility": "Обратите внимание, что начиная с Raspberry Pi OS Bullseye, стек камеры изменился с raspistill на libcamera. При обновлении ОС может потребоваться изменение настроек.",
+      "image_quality": "Для получения наилучшего качества изображения рекомендуется:\n1. Использовать хорошее освещение\n2. Стабилизировать камеру\n3. Настроить фокус (для HQ Camera)\n4. Подобрать оптимальные значения ISO, экспозиции и баланса белого для конкретных условий",
+      "performance": "При высоком разрешении (1080p и выше) может потребоваться время на обработку изображения. Для приложений, требующих быстрого отклика, используйте более низкие разрешения.",
+      "troubleshooting": "При проблемах с камерой:\n1. Проверьте, включена ли камера в raspi-config\n2. Убедитесь, что шлейф правильно подключен с обеих сторон\n3. Попробуйте перезагрузить Raspberry Pi\n4. Проверьте, что в системе установлены необходимые пакеты (raspistill или libcamera)\n5. Выполните sudo vcgencmd get_camera для проверки обнаружения камеры\n6. При работе через Docker, убедитесь, что устройство камеры проброшено в контейнер",
+      "example": "Пример настройки: resolution='1920x1080', rotation=180, quality=90, exposure_mode='auto', awb_mode='sunlight'"
+    }
+  }

@@ -26,7 +26,7 @@ describe('Devices API', () => {
       type: 'lamp',
       name: 'Test Lamp',
       location: 'Test Location',
-      module: 'moduleA',
+      module: 'test_lamp_basic',
       port: 1234,
       interface_type: 'USB', // Добавлено обязательное поле
       performance: 1500,

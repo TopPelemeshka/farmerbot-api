@@ -1,0 +1,76 @@
+{
+    "description": "Подключение устройства через шину RS-485",
+    "hasPort": true,
+    "configFields": [
+      {
+        "name": "device_address",
+        "type": "number",
+        "description": "Адрес устройства на шине RS-485 (1-255)",
+        "required": true,
+        "min": 1,
+        "max": 255,
+        "comment": "Уникальный адрес устройства на шине. Каждое устройство должно иметь уникальный адрес."
+      },
+      {
+        "name": "protocol",
+        "type": "string",
+        "description": "Протокол обмена данными",
+        "required": false,
+        "default": "modbus",
+        "options": ["modbus", "custom"],
+        "comment": "Выберите 'modbus' для стандартного протокола Modbus RTU или 'custom' для пользовательского протокола"
+      },
+      {
+        "name": "response_timeout",
+        "type": "number",
+        "description": "Таймаут ожидания ответа (мс)",
+        "required": false,
+        "default": 5000,
+        "min": 500,
+        "max": 60000,
+        "comment": "Время ожидания ответа от устройства в миллисекундах"
+      },
+      {
+        "name": "retries",
+        "type": "number",
+        "description": "Количество повторных запросов при ошибке",
+        "required": false,
+        "default": 3,
+        "min": 0,
+        "max": 10,
+        "comment": "Сколько раз система будет повторять запрос при отсутствии ответа"
+      },
+      {
+        "name": "custom_command_prefix",
+        "type": "string",
+        "description": "Префикс для команд (для custom протокола)",
+        "required": false,
+        "comment": "Используется только при protocol='custom'. Например, 'CMD:' или '#'"
+      }
+    ],
+    "globalConfig": {
+      "comment": "Эти настройки используются для всех устройств RS-485 и должны быть одинаковыми для всех устройств на одной шине.",
+      "adapter_port": "COM14",
+      "baud_rate": 9600,
+      "parity": "none",
+      "stop_bits": 1,
+      "data_bits": 8,
+      "timeout": 5000,
+      "flow_control": false,
+      "rts_cts": false,
+      "dtr_dsr": false,
+      "xon_xoff": false,
+      "rs485_mode": true,
+      "read_delay": 50,
+      "write_delay": 50
+    },
+    "comments": {
+      "general": "Этот файл содержит настройки для интерфейса RS-485. RS-485 - это последовательный интерфейс для промышленных систем, позволяющий подключать до 32 устройств на одну шину длиной до 1200 метров.",
+      "hardware_requirements": "Для работы с RS-485 необходим специальный преобразователь USB-RS485 или COM-RS485.",
+      "wiring": "RS-485 требует правильного подключения линий A(+) и B(-). Для длинных линий рекомендуется использовать терминаторы (резисторы 120 Ом) на концах линии.",
+      "global_settings": "Настройки в секции 'globalConfig' должны быть одинаковыми для всех устройств, подключенных к одной шине.",
+      "modbus_settings": "При использовании протокола Modbus обратите внимание, что устройства могут использовать разные форматы данных (Word order, Byte order).",
+      "troubleshooting": "Основные причины проблем с RS-485:\n1. Неправильный адрес устройства\n2. Разные настройки скорости или четности\n3. Перепутаны линии A и B\n4. Отсутствие или неправильные терминаторы на длинных линиях\n5. Электрические помехи на линии",
+      "example": "Пример настройки для RS-485 Modbus устройства: device_address=10, protocol='modbus', response_timeout=2000, retries=3"
+    }
+  }
