@@ -20,7 +20,7 @@ const OperationHistory = sequelize.define('OperationHistory', {
     onDelete: 'CASCADE',
   },
   operation_type: {
-    type: DataTypes.ENUM('irrigation', 'ventilation', 'lamps', 'sensor', 'camera', 'manipulator'),
+    type: DataTypes.ENUM('irrigation', 'ventilation', 'lamps', 'sensor', 'camera', 'manipulator', 'other'),
     allowNull: false,
   },
   parameters: {

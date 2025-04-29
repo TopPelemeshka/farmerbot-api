@@ -274,12 +274,16 @@ const sendDeviceCommand = async (req, res) => {
     }
 
     // Проверка допустимости команды для типа устройства
-    const allowedCommands = commandsConfig[device.type]?.commands || [];
-    if (!allowedCommands.includes(command_type)) {
-      logger.warn(`Недопустимая команда "${command_type}" для устройства типа "${device.type}" (ID=${id})`);
-      return res.status(400).json({
-        message: `Команда "${command_type}" недопустима для устройства типа "${device.type}".`
-      });
+    // Пропускаем валидацию команды для типа 'other'
+    if (device.type !== 'other') {
+      // Проверка допустимости команды для стандартного типа устройства
+      const allowedCommands = commandsConfig[device.type]?.commands || [];
+      if (!allowedCommands.includes(command_type)) {
+        logger.warn(`Недопустимая команда "${command_type}" для устройства типа "${device.type}" (ID=${id})`);
+        return res.status(400).json({
+          message: `Команда "${command_type}" недопустима для устройства типа "${device.type}".`
+        });
+      }
     }
 
     // Создание записи команды в базе данных

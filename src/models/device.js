@@ -10,7 +10,7 @@ const Device = sequelize.define('Device', {
     primaryKey: true,
   },
   type: {
-    type: DataTypes.ENUM('sensor', 'camera', 'lamp', 'irrigation', 'manipulator', 'ventilation'),
+    type: DataTypes.ENUM('sensor', 'camera', 'lamp', 'irrigation', 'manipulator', 'ventilation', 'other'),
     allowNull: false,
   },
   name: {

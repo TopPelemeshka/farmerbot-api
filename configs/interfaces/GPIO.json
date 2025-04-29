@@ -1,74 +1,82 @@
 {
-    "description": "Прямое подключение к GPIO-пинам (в основном для Raspberry Pi)",
-    "hasPort": true,
-    "configFields": [
-      {
-        "name": "pin_mode",
-        "type": "string",
-        "description": "Режим работы пина",
-        "required": true,
-        "default": "out",
-        "options": ["in", "out", "pwm", "input", "output"],
-        "comment": "in/input - вход, out/output - выход, pwm - ШИМ для управления мощностью"
-      },
-      {
-        "name": "pull_mode",
-        "type": "string",
-        "description": "Режим подтяжки для входа",
-        "required": false,
-        "default": "none",
-        "options": ["none", "up", "down"],
-        "comment": "Применяется только для режима 'in': none - без подтяжки, up - подтяжка к питанию, down - подтяжка к земле"
-      },
-      {
-        "name": "invert_logic",
-        "type": "boolean",
-        "description": "Инвертированная логика",
-        "required": false,
-        "default": false,
-        "comment": "true - инвертированная логика (1=LOW, 0=HIGH), false - обычная логика (1=HIGH, 0=LOW)"
-      },
-      {
-        "name": "pwm_frequency",
-        "type": "number",
-        "description": "Частота ШИМ (Гц)",
-        "required": false,
-        "default": 1000,
-        "min": 50,
-        "max": 50000,
-        "comment": "Используется только для режима 'pwm'"
-      },
-      {
-        "name": "debounce_time",
-        "type": "number",
-        "description": "Время дребезга (мс)",
-        "required": false,
-        "default": 10,
-        "min": 0,
-        "max": 1000,
-        "comment": "Применяется для входных пинов для устранения дребезга контактов"
-      }
-    ],
-    "globalConfig": {
-      "comment": "Глобальные настройки для GPIO-интерфейса",
-      "defaultPinMode": "out",
-      "defaultLogicLevel": "high",
-      "availablePins": [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27],
-      "restrictedPins": [0, 1],
-      "pwmPins": [12, 13, 18, 19],
-      "autoInitialize": true,
-      "pinModeMapping": {
-        "input": "in",
-        "output": "out"
-      }
+  "description": "Прямое подключение к GPIO-пинам (в основном для Raspberry Pi)",
+  "hasPort": false,
+  "configFields": [
+    {
+      "name": "gpio_pin",
+      "type": "number",
+      "description": "Номер GPIO пина (BCM нумерация)",
+      "required": true,
+      "min": 2, 
+      "max": 27
     },
-    "comments": {
-      "general": "Настройки для подключения устройств напрямую к GPIO-пинам Raspberry Pi или аналогичных устройств.",
-      "hardware_notes": "Обратите внимание, что GPIO-пины Raspberry Pi работают с логическим уровнем 3.3В. Подключение устройств с логикой 5В без согласования уровней может повредить Raspberry Pi.",
-      "implementation": "Для Raspberry Pi используется библиотека 'onoff' или 'pigpio' в Node.js. Для обеспечения PWM рекомендуется использовать 'pigpio'.",
-      "pin_numbering": "В настройках используется нумерация GPIO (BCM), а не нумерация пинов на плате (BOARD).",
-      "pin_modes": "Для совместимости с другими системами поддерживаются как краткие обозначения режимов (in/out), так и полные (input/output).",
-      "example": "Пример настройки для светодиода на GPIO17: port=17, pin_mode='out', invert_logic=false",
-      "troubleshooting": "При проблемах:\n1. Проверьте правильность подключения (GPIO-пин, GND)\n2. Убедитесь, что выбранный пин не занят системой\n3. Проверьте права доступа (требуются права sudo для доступа к GPIO)"
+    {
+      "name": "pin_mode",
+      "type": "string",
+      "description": "Режим работы пина",
+      "required": true,
+      "default": "out",
+      "options": ["in", "out", "pwm", "input", "output"],
+      "comment": "in/input - вход, out/output - выход, pwm - ШИМ для управления мощностью"
+    },
+    {
+      "name": "pull_mode",
+      "type": "string",
+      "description": "Режим подтяжки для входа",
+      "required": false,
+      "default": "none",
+      "options": ["none", "up", "down"],
+      "comment": "Применяется только для режима 'in': none - без подтяжки, up - подтяжка к питанию, down - подтяжка к земле"
+    },
+    {
+      "name": "invert_logic",
+      "type": "boolean",
+      "description": "Инвертированная логика",
+      "required": false,
+      "default": false,
+      "comment": "true - инвертированная логика (1=LOW, 0=HIGH), false - обычная логика (1=HIGH, 0=LOW)"
+    },
+    {
+      "name": "pwm_frequency",
+      "type": "number",
+      "description": "Частота ШИМ (Гц)",
+      "required": false,
+      "default": 1000,
+      "min": 50,
+      "max": 50000,
+      "comment": "Используется только для режима 'pwm'"
+    },
+    {
+      "name": "debounce_time",
+      "type": "number",
+      "description": "Время дребезга (мс)",
+      "required": false,
+      "default": 10,
+      "min": 0,
+      "max": 1000,
+      "comment": "Применяется для входных пинов для устранения дребезга контактов"
     }
+  ],
+  "globalConfig": {
+    "comment": "Глобальные настройки для GPIO-интерфейса",
+    "defaultPinMode": "out",
+    "defaultLogicLevel": "high",
+    "availablePins": [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27],
+    "restrictedPins": [0, 1],
+    "pwmPins": [12, 13, 18, 19],
+    "autoInitialize": true,
+    "pinModeMapping": {
+      "input": "in",
+      "output": "out"
+    }
+  },
+  "comments": {
+    "general": "Настройки для подключения устройств напрямую к GPIO-пинам Raspberry Pi или аналогичных устройств.",
+    "hardware_notes": "Обратите внимание, что GPIO-пины Raspberry Pi работают с логическим уровнем 3.3В. Подключение устройств с логикой 5В без согласования уровней может повредить Raspberry Pi.",
+    "implementation": "Для Raspberry Pi используется библиотека 'onoff' или 'pigpio' в Node.js. Для обеспечения PWM рекомендуется использовать 'pigpio'.",
+    "pin_numbering": "В настройках используется нумерация GPIO (BCM), а не нумерация пинов на плате (BOARD). Поле 'gpio_pin' определяет номер пина.",
+    "pin_modes": "Для совместимости с другими системами поддерживаются как краткие обозначения режимов (in/out), так и полные (input/output).",
+    "example": "Пример настройки для светодиода на GPIO17: interface_type='GPIO', interface_config={gpio_pin: 17, pin_mode: 'out'}",
+    "troubleshooting": "При проблемах:\n1. Проверьте правильность подключения (GPIO-пин, GND)\n2. Убедитесь, что выбранный пин не занят системой\n3. Проверьте права доступа (требуются права sudo для доступа к GPIO)"
   }
+}

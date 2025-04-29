@@ -148,9 +148,9 @@ describe('Interfaces API', () => {
         name: 'Test GPIO Ventilation',
         location: 'Test Location',
         module: 'test_ventilation_basic',
-        port: 18, // GPIO пин
         interface_type: 'GPIO',
         interface_config: {
+          gpio_pin: 18,
           pin_mode: 'output'
         },
         performance: 1200
@@ -160,8 +160,7 @@ describe('Interfaces API', () => {
       expect(res.status).to.equal(201);
       expect(res.data).to.have.property('id');
       expect(res.data).to.have.property('interface_type', 'GPIO');
-      expect(res.data).to.have.property('port', 18);
-      
+      expect(res.data.interface_config).to.have.property('gpio_pin', 18);
       createdDeviceIds.push(res.data.id);
     });
     

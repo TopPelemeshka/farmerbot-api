@@ -40,8 +40,9 @@ const startCommandConsumer = async () => {
 
     channel.consume(QUEUE_NAME, async (msg) => {
       if (msg !== null) {
+        let command;
         try {
-          const command = JSON.parse(msg.content.toString());
+          command = JSON.parse(msg.content.toString());
           logger.info(`Получена команда: ${JSON.stringify(command)}`);
 
           // Проверка наличия device_id в команде
@@ -72,6 +73,14 @@ const startCommandConsumer = async () => {
                   { status: 'failed' },
                   { where: { command_id: command.command_id } }
                 );
+                // Запись в историю о пропуске команды из-за неактивности
+                await OperationHistory.create({
+                  device_id: device.id,
+                  operation_type: device.type === 'other' ? 'other' : (device.type || 'unknown'), // Определяем тип операции
+                  parameters: command.parameters,
+                  status_data: { error: 'Устройство неактивно, команда пропущена.' },
+                  success: false,
+              });
                 return;
               }
 
@@ -80,11 +89,14 @@ const startCommandConsumer = async () => {
 
               // Получение глобальной конфигурации интерфейса
               const globalInterfaceConfig = interfacesConfig.getInterfaceGlobalConfig(interface_type);
-
-              // Проверка допустимости команды
-              const allowedCommands = commandsConfig[type]?.commands || [];
-              if (!allowedCommands.includes(command.command_type)) {
-                throw new Error(`Команда "${command.command_type}" недопустима для устройства типа "${type}".`);
+              
+              // Проверка допустимости команды (ПРОПУСКАЕМ для типа 'other')
+              if (type !== 'other') {
+                const allowedCommands = commandsConfig[type]?.commands || [];
+                if (!allowedCommands.includes(command.command_type)) {
+                  // Эта ошибка теперь будет генерироваться только для стандартных типов
+                  throw new Error(`Команда "${command.command_type}" недопустима для устройства типа "${type}".`);
+                }
               }
 
               // Добавляем информацию об интерфейсе в команду
@@ -115,6 +127,9 @@ const startCommandConsumer = async () => {
                 case 'manipulator':
                   await handleManipulatorCommand(device, command);
                   break;
+                case 'other':
+                  await handleOtherCommand(device, command);
+                  break;
                 default:
                   throw new Error(`Неизвестный тип устройства: ${type}`);
               }
@@ -133,6 +148,16 @@ const startCommandConsumer = async () => {
                 { status: 'failed' },
                 { where: { command_id: command.command_id } }
               );
+               // Записываем ошибку в OperationHistory только если она еще не была записана (например, из-за неактивности)
+               if (error.message !== 'Устройство неактивно, команда пропущена.') {
+                await OperationHistory.create({
+                    device_id: deviceId, // Используем deviceId, так как device может быть null
+                    operation_type: command.type === 'other' ? 'other' : (command.type || 'unknown'), // Определяем тип операции
+                    parameters: command.parameters,
+                    status_data: { error: error.message },
+                    success: false,
+                });
+              }
             }
           };
 
@@ -171,6 +196,62 @@ const startCommandConsumer = async () => {
 };
 
 // Обработчики команд для разных типов устройств
+
+/**
+ * Обработчик команд для устройств типа 'other'
+ */
+const handleOtherCommand = async (device, command) => {
+  const moduleName = device.module;
+  const commandName = command.command_type; // Имя команды = имя функции в модуле
+
+  try {
+    // Путь к модулю
+    const modulePath = path.join(__dirname, `../modules/other/${moduleName}.js`);
+
+    // Проверяем существование файла модуля
+    if (!fs.existsSync(modulePath)) {
+      throw new Error(`Модуль "${moduleName}" для типа "other" не найден по пути ${modulePath}.`);
+    }
+
+    // Загружаем модуль
+    const otherModule = require(modulePath);
+
+    // Проверяем, экспортирует ли модуль функцию с нужным именем
+    if (typeof otherModule[commandName] !== 'function') {
+      throw new Error(`Модуль "${moduleName}" не экспортирует функцию "${commandName}".`);
+    }
+
+    // Выполняем команду, передавая параметры
+    // В custom-команду передаем параметры из команды API
+    const result = await otherModule[commandName](device, command.parameters || {}, command.interface);
+    logger.info(`Выполнена команда "${commandName}" для устройства "other" (ID: ${device.id}). Результат: ${JSON.stringify(result)}`);
+
+    // Сохранение успешной операции в истории
+    await OperationHistory.create({
+      device_id: device.id,
+      operation_type: 'other', // Используем новый тип
+      parameters: command.parameters,
+      status_data: result, // Сохраняем результат выполнения команды
+      success: true,
+      command_id: command.command_id, // Добавляем ID команды
+    });
+
+  } catch (error) {
+    logger.error(`Ошибка при выполнении команды "${commandName}" для устройства "other" (ID: ${device.id}): ${error.message}`);
+
+    // Сохранение неуспешной операции в истории
+    await OperationHistory.create({
+      device_id: device.id,
+      operation_type: 'other',
+      parameters: command.parameters,
+      status_data: { error: error.message },
+      success: false,
+      command_id: command.command_id, // Добавляем ID команды
+    });
+
+    throw error; // Пробрасываем ошибку дальше, чтобы обновить статус Command
+  }
+};
 
 const handleSensorCommand = async (device, command) => {
   const moduleName = device.module;

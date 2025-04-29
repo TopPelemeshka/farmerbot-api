@@ -33,48 +33,51 @@ router.get('/', deviceController.getAllDevices);
 router.post('/',
   authorize(['admin', 'management']), // Только admin и management могут создавать устройства
   [
-    body('type').isIn(['sensor', 'camera', 'lamp', 'irrigation', 'manipulator', 'ventilation']),
-    body('name').isString().notEmpty(),
-    body('location').isString().notEmpty(),
-    // Порт теперь не обязателен, но если указан, должен быть в диапазоне
-    body('port').optional({ nullable: true }).isInt({ min: 0, max: 65535 })
-      .withMessage('Порт должен быть числом от 0 до 65535.'),
-    // Новое поле interface_type - опционально (по умолчанию 'USB')
-    body('interface_type').optional().isString()
-      .withMessage('Тип интерфейса должен быть строкой'),
-    // Новое поле interface_config - опциональное, но должно быть объектом
-    body('interface_config').optional().isObject()
-      .withMessage('Конфигурация интерфейса должна быть объектом JSON.'),
-    body('performance').optional({ nullable: true }).isFloat({ gt: 0 })
-      .withMessage('Производительность должна быть положительным числом.'),
-    body('performance').custom((value, { req }) => {
-      const deviceType = req.body.type;
-      const typesRequiringPerformance = ['irrigation', 'lamp', 'ventilation'];
-      if (typesRequiringPerformance.includes(deviceType) && !value) {
-        throw new Error(`Поле "performance" обязательно для устройства типа "${deviceType}".`);
+    body('type').isIn(['sensor', 'camera', 'lamp', 'irrigation', 'manipulator', 'ventilation', 'other'])
+      .withMessage('Недопустимый тип устройства.'),
+      body('name').isString().notEmpty(),
+      body('location').isString().notEmpty(),
+      body('port').optional({ nullable: true }).isInt({ min: 0, max: 65535 })
+        .withMessage('Порт должен быть числом от 0 до 65535.'),
+      body('interface_type').optional().isString()
+        .withMessage('Тип интерфейса должен быть строкой'),
+      body('interface_config').optional().isObject()
+        .withMessage('Конфигурация интерфейса должна быть объектом JSON.'),
+      body('performance').optional({ nullable: true }).isFloat({ gt: 0 })
+        .withMessage('Производительность должна быть положительным числом.'),
+      body('performance').custom((value, { req }) => {
+        const deviceType = req.body.type;
+        const typesRequiringPerformance = ['irrigation', 'lamp', 'ventilation'];
+        if (typesRequiringPerformance.includes(deviceType) && (value === undefined || value === null)) { // Проверяем undefined и null
+          throw new Error(`Поле "performance" обязательно для устройства типа "${deviceType}".`);
+        }
+        return true;
+      }),
+      body('module').custom((value, { req }) => {
+        const deviceType = req.body.type;
+        if (!value) {
+          throw new Error('Поле module обязательно для всех типов устройств.');
+        }
+        if (deviceType !== 'other') {
+          if (!allowedModules[deviceType]) {
+             throw new Error(`Для типа устройства "${deviceType}" не найдено доступных модулей.`);
+          }
+          if (!allowedModules[deviceType].includes(value)) {
+            throw new Error(`Недопустимый модуль "${value}" для типа устройства "${deviceType}". Допустимые модули: ${allowedModules[deviceType].join(', ')}`);
+          }
+        }
+        return true;
+      }),
+    ],
+    async (req, res, next) => {
+      const errors = validationResult(req);
+      if (!errors.isEmpty()) {
+        return res.status(400).json({ errors: errors.array() });
       }
-      return true;
-    }),
-    body('module').custom((value, { req }) => {
-      const deviceType = req.body.type;
-      if (!value) {
-        throw new Error('Поле module обязательно для всех типов устройств.');
-      }
-      if (allowedModules[deviceType] && !allowedModules[deviceType].includes(value)) {
-        throw new Error(`Недопустимый модуль для типа устройства "${deviceType}". Допустимые модули: ${allowedModules[deviceType].join(', ')}`);
-      }
-      return true;
-    }),
-  ],
-  async (req, res, next) => {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({ errors: errors.array() });
-    }
-    next();
-  },
-  deviceController.createDevice
-);
+      next();
+    },
+    deviceController.createDevice
+  );
 
 // Обновленный маршрут для получения доступных веб-камер
 // Обновленный маршрут для получения доступных веб-камер
