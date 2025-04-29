@@ -4,17 +4,18 @@ const express = require('express');
 const router = express.Router();
 const deviceController = require('../controllers/deviceController');
 const { body, param, query, validationResult } = require('express-validator');
-const commandsConfig = require('../config/commands'); // Импортируем конфигурацию команд
 const scheduleController = require('../controllers/scheduleController');
-const loadAllowedModules = require('../utils/loadModules'); // Импортируем утилиту загрузки модулей
+// Исправляем импорт: деструктурируем нужные элементы
+const { loadAllowedModules, allModulesMetadata } = require('../utils/loadModules');
 const authorize = require('../middlewares/authorize');
-const { interfacesConfig } = require('../config/interfaces'); // Импортируем конфигурацию интерфейсов
+const { interfacesConfig } = require('../config/interfaces');
 const deviceStatusController = require('../controllers/deviceStatusController');
 const portScanner = require('../utils/portScanner');
 const photoController = require('../controllers/photoController');
 const usbWebcam = require('../modules/camera/usbWebcam');
 const logger = require('../utils/logger');
 const { Device } = require('../models');
+const os = require('os'); // Импортируем os для определения платформы в /webcams
 
 // Валидатор для UUID
 const validateUUID = (paramName) => {
@@ -23,8 +24,8 @@ const validateUUID = (paramName) => {
     .withMessage(`${paramName} должен быть валидным UUID.`);
 };
 
-// Загрузка допустимых модулей динамически
-const allowedModules = loadAllowedModules();
+// Загрузка допустимых модулей динамически - УБИРАЕМ ЭТОТ ВЫЗОВ ОТСЮДА
+// const allowedModules = loadAllowedModules(); // <-- УДАЛИТЬ ЭТУ СТРОКУ
 
 // Маршрут для получения всех устройств
 router.get('/', deviceController.getAllDevices);
@@ -35,146 +36,138 @@ router.post('/',
   [
     body('type').isIn(['sensor', 'camera', 'lamp', 'irrigation', 'manipulator', 'ventilation', 'other'])
       .withMessage('Недопустимый тип устройства.'),
-      body('name').isString().notEmpty(),
-      body('location').isString().notEmpty(),
-      body('port').optional({ nullable: true }).isInt({ min: 0, max: 65535 })
-        .withMessage('Порт должен быть числом от 0 до 65535.'),
-      body('interface_type').optional().isString()
-        .withMessage('Тип интерфейса должен быть строкой'),
-      body('interface_config').optional().isObject()
-        .withMessage('Конфигурация интерфейса должна быть объектом JSON.'),
-      body('performance').optional({ nullable: true }).isFloat({ gt: 0 })
-        .withMessage('Производительность должна быть положительным числом.'),
-      body('performance').custom((value, { req }) => {
-        const deviceType = req.body.type;
-        const typesRequiringPerformance = ['irrigation', 'lamp', 'ventilation'];
-        if (typesRequiringPerformance.includes(deviceType) && (value === undefined || value === null)) { // Проверяем undefined и null
-          throw new Error(`Поле "performance" обязательно для устройства типа "${deviceType}".`);
-        }
-        return true;
-      }),
-      body('module').custom((value, { req }) => {
-        const deviceType = req.body.type;
-        if (!value) {
-          throw new Error('Поле module обязательно для всех типов устройств.');
-        }
-        if (deviceType !== 'other') {
-          if (!allowedModules[deviceType]) {
-             throw new Error(`Для типа устройства "${deviceType}" не найдено доступных модулей.`);
-          }
-          if (!allowedModules[deviceType].includes(value)) {
-            throw new Error(`Недопустимый модуль "${value}" для типа устройства "${deviceType}". Допустимые модули: ${allowedModules[deviceType].join(', ')}`);
-          }
-        }
-        return true;
-      }),
-    ],
-    async (req, res, next) => {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ errors: errors.array() });
+    body('name').isString().notEmpty(),
+    body('location').isString().notEmpty(),
+    body('port').optional({ nullable: true }).isInt({ min: 0, max: 65535 })
+      .withMessage('Порт должен быть числом от 0 до 65535.'),
+    body('interface_type').optional().isString()
+      .withMessage('Тип интерфейса должен быть строкой'),
+    body('interface_config').optional().isObject()
+      .withMessage('Конфигурация интерфейса должна быть объектом JSON.'),
+    body('performance').optional({ nullable: true }).isFloat({ gt: 0 })
+      .withMessage('Производительность должна быть положительным числом.'),
+    body('performance').custom((value, { req }) => {
+      const deviceType = req.body.type;
+      const typesRequiringPerformance = ['irrigation', 'lamp', 'ventilation'];
+      if (typesRequiringPerformance.includes(deviceType) && (value === undefined || value === null)) { // Проверяем undefined и null
+        throw new Error(`Поле "performance" обязательно для устройства типа "${deviceType}".`);
       }
-      next();
-    },
-    deviceController.createDevice
-  );
+      return true;
+    }),
+    // Обновленный валидатор для 'module', использующий allModulesMetadata
+    body('module').custom((value, { req }) => {
+      const deviceType = req.body.type;
+      if (!value) {
+        throw new Error('Поле module обязательно для всех типов устройств.');
+      }
+      if (deviceType !== 'other') { // Пропускаем проверку для типа 'other'
+        const typeMetadata = allModulesMetadata[deviceType]; // Получаем метаданные для типа
+        if (!typeMetadata) {
+           // Если тип не найден в метаданных (маловероятно, но возможно)
+           throw new Error(`Тип устройства "${deviceType}" не поддерживается или для него нет модулей.`);
+        }
+        const allowedModuleNames = Object.keys(typeMetadata); // Получаем список имен модулей
+        if (allowedModuleNames.length === 0) {
+             throw new Error(`Для типа устройства "${deviceType}" не найдено доступных модулей.`);
+        }
+        if (!allowedModuleNames.includes(value)) {
+          throw new Error(`Недопустимый модуль "${value}" для типа устройства "${deviceType}". Допустимые модули: ${allowedModuleNames.join(', ')}`);
+        }
+      }
+      return true;
+    }),
+  ],
+  async (req, res, next) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({ errors: errors.array() });
+    }
+    next();
+  },
+  deviceController.createDevice
+);
 
-// Обновленный маршрут для получения доступных веб-камер
 // Обновленный маршрут для получения доступных веб-камер
 router.get('/webcams',
   authorize(['admin', 'management', 'read_only']), // Доступно для всех ролей
   async (req, res) => {
     try {
       // Получаем список доступных веб-камер
-      const cameras = await usbWebcam.listCameras();
-      
+      const cameras = await usbWebcam.listCameras(); // Эта функция теперь тоже экспортируется из модуля
+
       // Получаем список уже добавленных камер для сравнения
       const existingCameras = await Device.findAll({
         where: {
           type: 'camera',
-          module: 'usbWebcam'
+          module: 'usbWebcam' // Ищем только usbWebcam
         },
         attributes: ['id', 'name', 'location', 'is_active', 'interface_config']
       });
-      
+
       // Формируем информацию о каждой обнаруженной камере
-      const camerasInfo = await Promise.all(cameras.map(async (camera, index) => {
+      const camerasInfo = await Promise.all(cameras.map(async (camera) => {
         // Проверяем, есть ли эта камера уже в системе
         const existingDevice = existingCameras.find(
           device => device.interface_config &&
-          device.interface_config.deviceIndex === camera.index // Используем camera.index вместо index
+          device.interface_config.deviceIndex === camera.index // Используем camera.index
         );
-        
-        // Проверяем доступные разрешения
-        let resolutionsInfo;
-        if (camera.resolutions) {
-          resolutionsInfo = camera.resolutions;
-        } else {
-          // Если информация о разрешениях не была добавлена, пытаемся получить её
-          resolutionsInfo = await usbWebcam.getCameraResolutions(camera);
-        }
-        
+
+        // Получаем поддерживаемые разрешения и форматы из самой камеры, если они есть
+        let resolutionsInfo = camera.resolutions || { resolutions: [], custom_supported: true, detected: false };
+        let formatsInfo = camera.formats || usbWebcam.getSupportedFormats(); // Используем getSupportedFormats из модуля
+
         // Базовая информация о камере
         const cameraInfo = {
           index: camera.index,
           name: camera.name || `USB Camera ${camera.index}`,
-          is_connected: camera.is_connected,
+          is_connected: camera.is_connected ?? true, // Если нет информации, считаем подключенной
           is_registered: !!existingDevice,
-          device_id: existingDevice?.id,
-          device_name: existingDevice?.name,
-          device_location: existingDevice?.location,
-          is_active: existingDevice?.is_active,
-          supported_resolutions: resolutionsInfo.resolutions || []
+          device_id: existingDevice?.id || null,
+          device_name: existingDevice?.name || null,
+          device_location: existingDevice?.location || null,
+          is_active: existingDevice?.is_active ?? null, // null если не зарегистрирована
+          supported_resolutions: resolutionsInfo.resolutions || [], // Берем список разрешений
+          supported_formats: formatsInfo || []
         };
-        
-        // Добавляем информацию о поддерживаемых форматах
-        if (camera.formats) {
-          cameraInfo.supported_formats = camera.formats;
-        } else {
-          cameraInfo.supported_formats = usbWebcam.getSupportedFormats();
-        }
-        
+
         // Добавляем текущую конфигурацию, если устройство уже зарегистрировано
         if (existingDevice && existingDevice.interface_config) {
           cameraInfo.current_config = {
-            resolution: existingDevice.interface_config.resolution || '1280x720',
-            quality: existingDevice.interface_config.quality || 90,
-            format: existingDevice.interface_config.format || 'JPEG',
-            delay: existingDevice.interface_config.delay || 5
+            resolution: existingDevice.interface_config.resolution || camera.default_config?.resolution || '1280x720',
+            quality: existingDevice.interface_config.quality || camera.default_config?.quality || 90,
+            format: existingDevice.interface_config.format || camera.default_config?.format || 'JPEG',
+            delay: existingDevice.interface_config.delay || camera.default_config?.delay || 5
           };
-          
+
           // Проверяем, поддерживается ли текущее разрешение
-          if (existingDevice.interface_config.resolution && cameraInfo.supported_resolutions.length > 0) {
-            const [width, height] = existingDevice.interface_config.resolution.split('x').map(Number);
-            const isSupported = cameraInfo.supported_resolutions.some(r => 
-              r.width === width && r.height === height
-            );
-            
-            if (!isSupported) {
-              cameraInfo.resolution_warning = `Внимание: разрешение ${existingDevice.interface_config.resolution} может не поддерживаться этой камерой.`;
-            }
+          const currentRes = cameraInfo.current_config.resolution;
+          const isSupported = resolutionsInfo.resolutions?.some(r => `${r.width}x${r.height}` === currentRes);
+
+          if (!isSupported && !resolutionsInfo.custom_supported) {
+            cameraInfo.resolution_warning = `Внимание: разрешение ${currentRes} может не поддерживаться этой камерой.`;
           }
         } else {
-          cameraInfo.default_config = camera.default_config || {
-            resolution: '1280x720',
-            format: 'JPEG',
-            quality: 90,
-            delay: 5
-          };
+           // Добавляем конфигурацию по умолчанию для незарегистрированных камер
+           cameraInfo.default_config = camera.default_config || {
+             resolution: '1280x720',
+             format: 'JPEG',
+             quality: 90,
+             delay: 5
+           };
         }
-        
+
         // Добавляем технические данные о камере
         cameraInfo.device_info = camera.device_info || {};
         cameraInfo.platform = camera.platform || os.platform();
         cameraInfo.source = camera.source || 'unknown';
-        
+
         return cameraInfo;
       }));
-      
+
       res.status(200).json({
         total: cameras.length,
         cameras: camerasInfo,
-        api_version: "1.2", // Увеличиваем версию API
+        api_version: "1.3", // Увеличиваем версию API
         timestamp: new Date().toISOString()
       });
     } catch (error) {
@@ -183,6 +176,7 @@ router.get('/webcams',
     }
   }
 );
+
 
 // Маршрут для удаления устройства
 router.delete('/:id',
@@ -257,11 +251,11 @@ router.post('/:id/schedules',
     body('schedule_type').isIn(['interval', 'range', 'custom_times', 'periodic', 'sensor_periodic']).withMessage('Недопустимый тип расписания.'),
     body('interval').optional().isInt({ gt: 0 }).withMessage('Интервал должен быть положительным целым числом (для sensor_periodic это секунды, для periodic — минуты).'),
     body('time_ranges').optional().isArray().withMessage('time_ranges должен быть массивом.'),
-    body('time_ranges.*.range').matches(/^\d{2}:\d{2}-\d{2}:\d{2}$/).withMessage('range должен быть в формате "HH:MM-HH:MM".'),
-    body('time_ranges.*.power').isFloat({ min: 0, max: 100 }).withMessage('power должен быть числом от 0 до 100.'),
+    body('time_ranges.*.range').optional().matches(/^\d{2}:\d{2}-\d{2}:\d{2}$/).withMessage('range должен быть в формате "HH:MM-HH:MM".'),
+    body('time_ranges.*.power').optional().isFloat({ min: 0, max: 100 }).withMessage('power должен быть числом от 0 до 100.'),
     body('custom_times').optional().isArray().withMessage('custom_times должен быть массивом.'),
-    body('custom_times.*.time').matches(/^\d{2}:\d{2}$/).withMessage('time должен быть в формате "HH:MM".'),
-    body('custom_times.*.volume').isFloat({ gt: 0 }).withMessage('volume должен быть положительным числом.'),
+    body('custom_times.*.time').optional().matches(/^\d{2}:\d{2}$/).withMessage('time должен быть в формате "HH:MM".'),
+    body('custom_times.*.volume').optional().isFloat({ gt: 0 }).withMessage('volume должен быть положительным числом.'),
     body('volume').optional().isFloat({ gt: 0 }).withMessage('volume должен быть положительным числом.'),
   ],
   async (req, res, next) => {
@@ -305,22 +299,46 @@ router.delete('/:id/schedules/:scheduleId',
   scheduleController.deleteSchedule
 );
 
-// Маршрут для получения списка доступных модулей
+// Маршрут для получения списка доступных модулей (старый, только имена)
 router.get(
   '/modules',
-  authorize(['admin', 'management', 'read_only']), // Или оставьте пусто, если нужно, чтобы все могли
+  authorize(['admin', 'management', 'read_only']),
   deviceController.getModules
 );
 
-// Новый маршрут: получение доступных интерфейсов подключения
+// Маршрут: Получение определений всех модулей и их команд
+router.get('/modules/definitions',
+  authorize(['admin', 'management', 'read_only']),
+  deviceController.getAllModuleDefinitions
+);
+
+// Маршрут: Получение доступных команд для конкретного устройства
+router.get('/:id/available-commands',
+  authorize(['admin', 'management', 'read_only']),
+  [
+    validateUUID('id'),
+  ],
+  async (req, res, next) => {
+      const errors = validationResult(req);
+      if (!errors.isEmpty()) {
+          return res.status(400).json({ errors: errors.array() });
+      }
+      next();
+  },
+  deviceController.getDeviceAvailableCommands
+);
+
+
+// Маршрут: получение доступных интерфейсов подключения
 router.get(
   '/interfaces',
-  authorize(['admin', 'management', 'read_only']), // Доступно для всех ролей
+  authorize(['admin', 'management', 'read_only']),
   deviceController.getInterfaces
 );
 
+// Маршрут: получение последнего статуса устройства
 router.get('/:id/status',
-  authorize(['admin', 'management', 'read_only']), // Доступно для всех ролей
+  authorize(['admin', 'management', 'read_only']),
   [
     validateUUID('id'),
   ],
@@ -334,11 +352,15 @@ router.get('/:id/status',
   deviceStatusController.getDeviceStatus
 );
 
-// Маршрут для получения истории операций устройства
+// Маршрут: получение истории операций устройства
 router.get('/:id/history',
-  authorize(['admin', 'management', 'read_only']), // Доступно для всех ролей
+  authorize(['admin', 'management', 'read_only']),
   [
     validateUUID('id'),
+    query('limit').optional().isInt({ min: 1 }).toInt(),
+    query('offset').optional().isInt({ min: 0 }).toInt(),
+    query('operation_type').optional().isString(),
+    query('with_status').optional().isBoolean(),
   ],
   async (req, res, next) => {
     const errors = validationResult(req);
@@ -350,18 +372,14 @@ router.get('/:id/history',
   deviceStatusController.getDeviceOperationHistory
 );
 
-// Маршрут для получения доступных портов и устройств
+// Маршрут: получение доступных портов и устройств
 router.get(
   '/ports',
-  authorize(['admin', 'management', 'read_only']), // Доступно для всех ролей
+  authorize(['admin', 'management', 'read_only']),
   async (req, res) => {
     try {
-      // Получаем все доступные порты
       const availablePorts = await portScanner.getAllPorts();
-      
-      // Получаем все занятые порты
       const occupiedPorts = await portScanner.getOccupiedPorts();
-      
       res.status(200).json({
         available: availablePorts,
         occupied: occupiedPorts
@@ -373,9 +391,9 @@ router.get(
   }
 );
 
-// Маршрут для получения фотографий устройства
+// Маршрут: получение фотографий устройства
 router.get('/:id/photos',
-  authorize(['admin', 'management', 'read_only']), // Доступно для всех ролей
+  authorize(['admin', 'management', 'read_only']),
   [
     validateUUID('id'),
     query('page').optional().isInt({ min: 1 }).withMessage('page должен быть положительным числом.'),
@@ -391,9 +409,5 @@ router.get('/:id/photos',
   },
   photoController.getDevicePhotos
 );
-
-
-
-
 
 module.exports = router;

@@ -6,8 +6,9 @@ const path = require('path');
 const os = require('os');
 const logger = require('../../utils/logger');
 const NodeWebcam = require('node-webcam');
-const { spawn } = require('child_process');
+const { spawn } = require('child_process'); // Хотя spawn не используется напрямую, он часть child_process
 const { v4: uuidv4 } = require('uuid');
+const checkDiskSpaceUtil = require('check-disk-space').default; // Используем check-disk-space
 
 // Фиксированный список распространенных разрешений для веб-камер
 const COMMON_RESOLUTIONS = [
@@ -22,29 +23,30 @@ const COMMON_RESOLUTIONS = [
 ];
 
 // Проверка доступности FFmpeg
+let ffmpegAvailable = null; // Кэшируем результат
 function checkFFmpegAvailability() {
+  if (ffmpegAvailable !== null) return ffmpegAvailable;
   try {
     execSync('ffmpeg -version', { stdio: 'ignore' });
-    logger.info('FFmpeg доступен в системе.');
+    logger.info('[USBWEBCAM] FFmpeg доступен в системе.');
+    ffmpegAvailable = true;
     return true;
   } catch (error) {
-    logger.warn('FFmpeg не обнаружен в системе. Некоторые функции могут быть недоступны.');
+    logger.warn('[USBWEBCAM] FFmpeg не обнаружен в системе. Будет использован node-webcam.');
+    ffmpegAvailable = false;
     return false;
   }
 }
 
 // Проверка, работаем ли мы в тестовой среде
 function isTestEnvironment() {
-  // Явно проверяем наличие указанных аргументов или переменных окружения
-  const isTest = process.env.NODE_ENV === 'test' || 
-                 process.env.TESTING === 'true' || 
+  const isTest = process.env.NODE_ENV === 'test' ||
+                 process.env.TESTING === 'true' ||
                  process.argv.includes('--test') ||
                  process.argv.some(arg => arg.includes('mocha'));
-  
   if (isTest) {
-    logger.info('Обнаружен тестовый режим.');
+    logger.debug('[USBWEBCAM] Обнаружен тестовый режим.');
   }
-  
   return isTest;
 }
 
@@ -62,39 +64,20 @@ function getTempDirectory() {
  * @returns {Promise<Object>} - Информация о тестовом изображении
  */
 async function getTestImage() {
-  // Создаем путь к тестовому изображению
   const tempDir = getTempDirectory();
   const timestamp = Date.now();
   const testImageFilename = `test_image_${timestamp}.jpg`;
   const testImagePath = path.join(tempDir, testImageFilename);
-  
-  // Проверяем наличие тестового изображения в папке test
   const sampleImagePath = path.join(process.cwd(), 'test', 'photo.test.jpg');
-  const legacySamplePath = path.join(process.cwd(), 'test', 'sample.jpg');
-  
+
   try {
-    // Проверяем наличие файла photo.test.jpg
     if (fs.existsSync(sampleImagePath)) {
-      // Копируем photo.test.jpg во временный файл
       fs.copyFileSync(sampleImagePath, testImagePath);
-      logger.info(`Использую тестовое изображение из ${sampleImagePath}`);
-    } 
-    // Проверяем наличие файла sample.jpg (для обратной совместимости)
-    else if (fs.existsSync(legacySamplePath)) {
-      fs.copyFileSync(legacySamplePath, testImagePath);
-      logger.info(`Использую legacy тестовое изображение из ${legacySamplePath}`);
-    } 
-    // Если оба файла отсутствуют - создаем пустую директорию test и простой файл
-    else {
-      // Убедимся, что директория test существует
-      const testDir = path.join(process.cwd(), 'test');
-      if (!fs.existsSync(testDir)) {
-        fs.mkdirSync(testDir, { recursive: true });
-      }
-      
-      // Создаем новый файл photo.test.jpg с небольшим изображением
-      // Это корректное JPEG изображение 1x1 пиксель
-      const sampleJpeg = Buffer.from([
+      logger.info(`[USBWEBCAM_TEST] Использую тестовое изображение из ${sampleImagePath}`);
+    } else {
+       const testDir = path.join(process.cwd(), 'test');
+       if (!fs.existsSync(testDir)) fs.mkdirSync(testDir, { recursive: true });
+       const sampleJpeg = Buffer.from([ // 1x1 JPEG data
         0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01,
         0x00, 0x01, 0x00, 0x00, 0xFF, 0xDB, 0x00, 0x43, 0x00, 0x08, 0x06, 0x06, 0x07, 0x06, 0x05, 0x08,
         0x07, 0x07, 0x07, 0x09, 0x09, 0x08, 0x0A, 0x0C, 0x14, 0x0D, 0x0C, 0x0B, 0x0B, 0x0C, 0x19, 0x12,
@@ -135,21 +118,19 @@ async function getTestImage() {
         0xE3, 0xE4, 0xE5, 0xE6, 0xE7, 0xE8, 0xE9, 0xEA, 0xF2, 0xF3, 0xF4, 0xF5, 0xF6, 0xF7, 0xF8, 0xF9,
         0xFA, 0xFF, 0xDA, 0x00, 0x0C, 0x03, 0x01, 0x00, 0x02, 0x11, 0x03, 0x11, 0x00, 0x3F, 0x00, 0xF9,
         0x4A, 0x8A, 0x28, 0xA0, 0x0F, 0xFF, 0xD9
-      ]);
-
-      fs.writeFileSync(sampleImagePath, sampleJpeg);
-      fs.copyFileSync(sampleImagePath, testImagePath);
-      logger.info(`Создан базовый тестовый файл JPEG изображения: ${sampleImagePath}`);
+       ]);
+       fs.writeFileSync(sampleImagePath, sampleJpeg);
+       fs.copyFileSync(sampleImagePath, testImagePath);
+       logger.info(`[USBWEBCAM_TEST] Создан базовый тестовый файл JPEG изображения: ${sampleImagePath}`);
     }
-    
-    // Убедимся, что файл существует и получим его размер
+
     if (!fs.existsSync(testImagePath)) {
       throw new Error(`Тестовое изображение не было создано: ${testImagePath}`);
     }
-    
+
     const fileSize = fs.statSync(testImagePath).size;
-    logger.info(`Тестовое изображение готово: ${testImagePath} (размер: ${fileSize} байт)`);
-    
+    logger.info(`[USBWEBCAM_TEST] Тестовое изображение готово: ${testImagePath} (размер: ${fileSize} байт)`);
+
     return {
       path: testImagePath,
       filename: path.basename(testImagePath),
@@ -157,893 +138,485 @@ async function getTestImage() {
       resolution: '640x480',
       format: 'JPEG',
       metadata: {
-        device_name: 'Test Camera',
-        device_type: 'camera',
-        camera_index: 0,
-        camera_name: 'Test Camera',
-        interface_type: 'USB',
-        platform: os.platform(),
-        created_at: new Date().toISOString(),
-        method: 'Test',
-        capture_delay: 0
+        device_name: 'Test Camera', device_type: 'camera', camera_index: 0, camera_name: 'Test Camera', interface_type: 'USB', platform: os.platform(), created_at: new Date().toISOString(), method: 'Test', capture_delay: 0
       }
     };
   } catch (error) {
-    logger.error(`Ошибка при создании тестового изображения: ${error.message}`);
+    logger.error(`[USBWEBCAM_TEST] Ошибка при создании тестового изображения: ${error.message}`);
     throw error;
   }
 }
 
-/**
- * Получение списка камер через node-webcam
- * @returns {Promise<Array>} - Массив объектов камер
- */
+// --- Вспомогательные функции для получения списка камер ---
 async function getNodeWebcamCameras() {
-  return new Promise((resolve) => {
-    try {
-      const cameras = NodeWebcam.list();
-      const cameraList = Array.isArray(cameras) ? cameras : [];
-      
-      logger.info(`Обнаружено ${cameraList.length} веб-камер через node-webcam: ${cameraList.join(', ')}`);
-      
-      const formattedCameras = cameraList.map((item, index) => ({
-        index: index,
-        name: `USB Camera ${index}`,
-        status: 'OK',
-        is_connected: true,
-        platform: os.platform(),
-        source: 'node-webcam'
-      }));
-      
-      resolve(formattedCameras);
-    } catch (error) {
-      logger.error(`Ошибка при получении списка камер через node-webcam: ${error.message}`);
-      resolve([]);
-    }
-  });
-}
-
-/**
- * Получение списка камер через FFmpeg на Windows
- * @returns {Promise<Array>} - Массив объектов камер
- */
-async function getFFmpegCameras() {
-  return new Promise((resolve) => {
-    try {
-      if (!checkFFmpegAvailability()) {
-        return resolve([]);
-      }
-      
-      exec('ffmpeg -list_devices true -f dshow -i dummy', (error, stdout, stderr) => {
-        const cameras = [];
-        const pattern = /\[dshow @ [^\]]+\] "([^"]+)" \(video\)/g;
-        let match;
-        
-        while ((match = pattern.exec(stderr)) !== null) {
-          const cameraName = match[1];
-          cameras.push({
-            index: cameras.length,
-            name: cameraName,
-            status: 'OK',
-            is_connected: true,
-            platform: os.platform(),
-            source: 'ffmpeg'
-          });
-        }
-        
-        logger.info(`Обнаружено ${cameras.length} камер через FFmpeg`);
-        resolve(cameras);
-      });
-    } catch (error) {
-      logger.error(`Ошибка при получении списка камер через FFmpeg: ${error.message}`);
-      resolve([]);
-    }
-  });
-}
-
-/**
- * Получение списка камер через PowerShell на Windows
- * @returns {Promise<Array>} - Массив объектов камер
- */
-async function getPowerShellCameras() {
-  return new Promise((resolve) => {
-    if (os.platform() !== 'win32') {
-      return resolve([]);
-    }
-    
-    try {
-      exec('powershell -Command "Get-PnpDevice -Class Camera -Status OK | Select-Object Status,FriendlyName,InstanceId | ConvertTo-Json"', (error, stdout) => {
-        if (error) {
-          logger.error(`Ошибка при выполнении PowerShell: ${error.message}`);
-          return resolve([]);
-        }
-        
+    return new Promise((resolve) => {
         try {
-          // Проверяем, что есть вывод
-          if (!stdout || stdout.trim() === '') {
-            logger.warn('PowerShell не вернул данные о камерах');
-            return resolve([]);
-          }
-          
-          // Обрабатываем JSON
-          let data = JSON.parse(stdout);
-          
-          // Преобразуем в массив, если получен только один объект
-          if (!Array.isArray(data)) {
-            data = [data];
-          }
-          
-          const cameras = data.map((item, index) => ({
-            index: index,
-            name: item.FriendlyName,
-            status: item.Status,
-            instanceId: item.InstanceId,
-            is_connected: item.Status === 'OK',
-            platform: 'Windows',
-            source: 'PowerShell',
-            device_info: item
-          }));
-          
-          logger.info(`Обнаружено ${cameras.length} камер через PowerShell`);
-          resolve(cameras);
-        } catch (parseError) {
-          logger.error(`Ошибка при обработке данных PowerShell: ${parseError.message}`);
-          logger.debug(`Вывод PowerShell: ${stdout}`);
-          resolve([]);
+            NodeWebcam.list((list) => {
+                const cameraList = Array.isArray(list) ? list : [];
+                logger.info(`[USBWEBCAM] Обнаружено ${cameraList.length} веб-камер через node-webcam: ${cameraList.join(', ')}`);
+                const formattedCameras = cameraList.map((deviceName, index) => ({
+                    index: index, // Используем индекс в массиве как временный ID
+                    name: deviceName || `USB Camera ${index}`, // Используем имя из списка
+                    status: 'OK', is_connected: true, platform: os.platform(), source: 'node-webcam'
+                }));
+                resolve(formattedCameras);
+            });
+        } catch (error) {
+            logger.error(`[USBWEBCAM] Ошибка при получении списка камер через node-webcam: ${error.message}`);
+            resolve([]);
         }
-      });
-    } catch (error) {
-      logger.error(`Ошибка при получении списка камер через PowerShell: ${error.message}`);
-      resolve([]);
-    }
-  });
+    });
 }
 
-/**
- * Получение списка всех доступных камер
- * @returns {Promise<Array>} - Массив объектов камер
- */
+async function getFFmpegCameras() {
+    return new Promise((resolve) => {
+        try {
+            if (!checkFFmpegAvailability()) return resolve([]);
+
+            exec('ffmpeg -list_devices true -f dshow -i dummy -hide_banner', { timeout: 5000 }, (error, stdout, stderr) => {
+                const output = stderr || stdout || "";
+                const cameras = [];
+                const pattern = /\[dshow @ [^\]]+\] "([^"]+)"(?: \(.+\))?/g;
+                let match;
+                while ((match = pattern.exec(output)) !== null) {
+                    if (!match[1].toLowerCase().includes('audio')) {
+                        const cameraName = match[1];
+                        cameras.push({ index: cameras.length, name: cameraName, status: 'OK', is_connected: true, platform: os.platform(), source: 'ffmpeg' });
+                    }
+                }
+                if (cameras.length > 0) logger.info(`[USBWEBCAM] Обнаружено ${cameras.length} камер через FFmpeg (dshow)`);
+                else if (error && !output.includes("Could not find video device")) logger.warn(`[USBWEBCAM] FFmpeg (dshow) завершился с ошибкой или не нашел камер: ${error?.message || 'Нет вывода'}`);
+                resolve(cameras);
+            });
+        } catch (error) {
+            logger.error(`[USBWEBCAM] Исключение при вызове FFmpeg: ${error.message}`);
+            resolve([]);
+        }
+    });
+}
+
+async function getPowerShellCameras() {
+    return new Promise((resolve) => {
+        if (os.platform() !== 'win32') return resolve([]);
+        try {
+            const command = 'powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-PnpDevice -Class Camera,Image -Status OK -ErrorAction SilentlyContinue | Select-Object @{N=\'Index\';E={$script:i = 0}{($script:i++)}},@{N=\'Name\';E={$_.FriendlyName}},Status,InstanceId | ConvertTo-Json -Compress"';
+            exec(command, { timeout: 5000 }, (error, stdout, stderr) => {
+                if (error) {
+                    logger.warn(`[USBWEBCAM] Ошибка или нет вывода при выполнении PowerShell: ${error.message}`);
+                    if(stderr) logger.warn(`[USBWEBCAM] PowerShell stderr: ${stderr}`);
+                    return resolve([]);
+                }
+                if (!stdout || stdout.trim() === '') {
+                    logger.info('[USBWEBCAM] PowerShell не вернул данные о камерах.');
+                    return resolve([]);
+                }
+                try {
+                    let data = JSON.parse(stdout.trim());
+                    if (!Array.isArray(data)) data = [data];
+                    const cameras = data.filter(item => item.Name).map((item) => ({
+                        index: parseInt(item.Index), name: item.Name, status: item.Status || 'Unknown', instanceId: item.InstanceId, is_connected: item.Status === 'OK', platform: 'Windows', source: 'PowerShell', device_info: { Status: item.Status, InstanceId: item.InstanceId }
+                    }));
+                    logger.info(`[USBWEBCAM] Обнаружено ${cameras.length} камер через PowerShell`);
+                    resolve(cameras);
+                } catch (parseError) {
+                    logger.error(`[USBWEBCAM] Ошибка при обработке данных PowerShell: ${parseError.message}`);
+                    logger.debug(`[USBWEBCAM] Вывод PowerShell: ${stdout}`);
+                    resolve([]);
+                }
+            });
+        } catch (error) {
+            logger.error(`[USBWEBCAM] Исключение при вызове PowerShell: ${error.message}`);
+            resolve([]);
+        }
+    });
+}
+
+// --- Основная функция listCameras ---
 async function listCameras() {
-  // В тестовой среде возвращаем эмулированные камеры
-  if (isTestEnvironment()) {
-    logger.info('Работаем в тестовом режиме, возвращаем эмулированные камеры');
-    return [{
-      index: 0,
-      name: 'Test Camera',
-      status: 'OK',
-      is_connected: true,
-      platform: os.platform(),
-      source: 'test',
-      device_info: { Status: 'OK', FriendlyName: 'Test Camera' },
-      resolutions: {
-        supported: true,
-        detected: true,
-        resolutions: COMMON_RESOLUTIONS,
-        custom_supported: true
-      },
-      formats: getSupportedFormats(),
-      default_config: {
-        resolution: '1280x720',
-        format: 'JPEG',
-        quality: 90,
-        delay: 0
-      }
-    }];
-  }
-  
-  try {
-    // Получаем камеры из разных источников
-    const nodeWebcamCameras = await getNodeWebcamCameras();
-    const ffmpegCameras = await getFFmpegCameras();
-    const powerShellCameras = await getPowerShellCameras();
-    
-    // Проверяем наличие более детальной информации
-    let detailedCameras = [];
-    if (powerShellCameras.length > 0) {
-      detailedCameras = powerShellCameras;
-    } else if (ffmpegCameras.length > 0) {
-      detailedCameras = ffmpegCameras;
+    if (isTestEnvironment()) {
+        logger.info('[USBWEBCAM] Работаем в тестовом режиме, возвращаем эмулированные камеры');
+        return [{ index: 0, name: 'Test Camera 0', status: 'OK', is_connected: true, platform: os.platform(), source: 'test', device_info: { Status: 'OK', FriendlyName: 'Test Camera 0' }, resolutions: { supported: true, detected: true, resolutions: COMMON_RESOLUTIONS, custom_supported: true }, formats: getSupportedFormats(), default_config: { resolution: '1280x720', format: 'JPEG', quality: 90, delay: 0 } }, { index: 1, name: 'Test Camera 1', status: 'OK', is_connected: true, platform: os.platform(), source: 'test', device_info: { Status: 'OK', FriendlyName: 'Test Camera 1' }, resolutions: { supported: true, detected: true, resolutions: COMMON_RESOLUTIONS.slice(0,3), custom_supported: true }, formats: getSupportedFormats(), default_config: { resolution: '640x480', format: 'JPEG', quality: 85, delay: 0 } }];
     }
-    
-    // Проверяем согласованность данных
-    if (detailedCameras.length > 0 && nodeWebcamCameras.length > 0 && 
-        detailedCameras.length !== nodeWebcamCameras.length) {
-      logger.warn(`Несоответствие количества камер: ${detailedCameras.length} (детализированный список) vs ${nodeWebcamCameras.length} (базовый список)`);
+    try {
+        const [nodeWebcamList, ffmpegList, powershellList] = await Promise.all([
+            getNodeWebcamCameras().catch(e => { logger.error("getNodeWebcamCameras failed:", e); return []; }),
+            getFFmpegCameras().catch(e => { logger.error("getFFmpegCameras failed:", e); return []; }),
+            getPowerShellCameras().catch(e => { logger.error("getPowerShellCameras failed:", e); return []; })
+        ]);
+
+        let detailedList = [];
+        if (powershellList.length > 0) { detailedList = powershellList; logger.debug("[USBWEBCAM] Используем список камер из PowerShell."); }
+        else if (ffmpegList.length > 0) { detailedList = ffmpegList; logger.debug("[USBWEBCAM] Используем список камер из FFmpeg."); }
+        else if (nodeWebcamList.length > 0) { detailedList = nodeWebcamList; logger.debug("[USBWEBCAM] Используем список камер из node-webcam."); }
+        else { logger.warn("[USBWEBCAM] Не удалось получить список камер ни одним из методов."); return []; }
+
+        detailedList.forEach((cam, idx) => { if (cam.index === undefined || cam.index === null) cam.index = idx; });
+
+        const uniqueCameras = [];
+        const seenIndices = new Set();
+        for (const camera of detailedList) {
+            if (!seenIndices.has(camera.index)) {
+                uniqueCameras.push(camera);
+                seenIndices.add(camera.index);
+            } else { logger.warn(`[USBWEBCAM] Обнаружен дубликат камеры с индексом ${camera.index}. Имя: ${camera.name}`); }
+        }
+        logger.info(`[USBWEBCAM] Итоговый список камер (${uniqueCameras.length}): ${JSON.stringify(uniqueCameras.map(c=>({index: c.index, name: c.name, source: c.source})))}`);
+
+        await Promise.all(uniqueCameras.map(async (camera) => {
+            if (!camera.resolutions) camera.resolutions = await getCameraResolutions(camera);
+            if (!camera.formats) camera.formats = getSupportedFormats();
+            if (!camera.default_config) {
+                camera.default_config = { resolution: '1280x720', format: 'JPEG', quality: 90, delay: 5 };
+                const resInfo = camera.resolutions;
+                if (resInfo?.resolutions?.length > 0) {
+                    const hdRes = resInfo.resolutions.find(r => r.width === 1280 && r.height === 720);
+                    const vgaRes = resInfo.resolutions.find(r => r.width === 640 && r.height === 480);
+                    if (hdRes) camera.default_config.resolution = "1280x720";
+                    else if (vgaRes) camera.default_config.resolution = "640x480";
+                    else camera.default_config.resolution = `${resInfo.resolutions[0].width}x${resInfo.resolutions[0].height}`;
+                    logger.debug(`[USBWEBCAM] Установлено разрешение по умолчанию ${camera.default_config.resolution} для камеры ${camera.index}`);
+                }
+            }
+        }));
+        return uniqueCameras;
+    } catch (error) {
+        logger.error(`[USBWEBCAM] КРИТИЧЕСКАЯ ОШИБКА при получении списка камер: ${error.message}`);
+        return [];
     }
-    
-    // Объединяем информацию, отдавая предпочтение детальной информации
-    const combinedCameras = [];
-    
-    // Сначала добавляем детальную информацию
-    for (const camera of detailedCameras) {
-      combinedCameras.push(camera);
-    }
-    
-    // Затем добавляем камеры, которые есть только в базовом списке
-    for (const camera of nodeWebcamCameras) {
-      // Проверяем, нет ли уже камеры с таким индексом
-      if (!combinedCameras.some(c => c.index === camera.index)) {
-        combinedCameras.push(camera);
-      }
-    }
-    
-    logger.info(`Итоговый список камер: ${JSON.stringify(combinedCameras)}`);
-    
-    // Добавляем расширенную информацию для каждой камеры
-    for (const camera of combinedCameras) {
-      // Получаем доступные разрешения
-      const resolutionsInfo = await getCameraResolutions(camera);
-      camera.resolutions = resolutionsInfo;
-      
-      // Добавляем информацию о поддерживаемых форматах
-      camera.formats = getSupportedFormats();
-      
-      // Добавляем информацию о текущей конфигурации по умолчанию
-      camera.default_config = {
-        resolution: '1280x720',
-        format: 'JPEG',
-        quality: 90,
-        delay: 5
-      };
-    }
-    
-    return combinedCameras;
-  } catch (error) {
-    logger.error(`Ошибка при получении списка камер: ${error.message}`);
-    return [];
-  }
 }
 
-/**
- * Получение списка поддерживаемых разрешений для камеры (Windows, используя ffmpeg)
- * @param {Object} camera - Информация о камере
- * @returns {Promise<Object>} - Объект с поддерживаемыми разрешениями
- */
+// --- Вспомогательные функции для разрешений и форматов ---
 async function getCameraResolutions(camera) {
   return new Promise((resolve) => {
     try {
-      // Для тестовой среды возвращаем предопределенные разрешения
       if (isTestEnvironment()) {
-        return resolve({
-          supported: true,
-          detected: true,
-          resolutions: COMMON_RESOLUTIONS,
-          custom_supported: true
-        });
+        return resolve({ supported: true, detected: true, resolutions: COMMON_RESOLUTIONS, custom_supported: true });
       }
-      
       if (!camera || !camera.name) {
-        logger.warn(`Не удалось получить разрешения: нет имени камеры`);
-        return resolve({
-          supported: false,
-          message: 'Нет имени камеры',
-          resolutions: COMMON_RESOLUTIONS,
-          custom_supported: true
-        });
+        logger.warn(`[USBWEBCAM] Не удалось получить разрешения: нет имени камеры`);
+        return resolve({ supported: false, message: 'Нет имени камеры', resolutions: COMMON_RESOLUTIONS, custom_supported: true });
       }
-      
-      // Проверяем доступность FFmpeg
       if (!checkFFmpegAvailability()) {
-        return resolve({
-          supported: false,
-          message: 'FFmpeg недоступен',
-          resolutions: COMMON_RESOLUTIONS,
-          custom_supported: true
-        });
+        return resolve({ supported: false, message: 'FFmpeg недоступен', resolutions: COMMON_RESOLUTIONS, custom_supported: true });
       }
-      
-      // Используем FFmpeg для получения списка поддерживаемых разрешений
+
       if (os.platform() === 'win32') {
-        // Экранируем кавычки в имени камеры (если они есть)
         const escapedCameraName = camera.name.replace(/"/g, '\\"');
-        
-        // Формируем команду с правильными кавычками
-        const command = `ffmpeg -f dshow -list_options true -i "video=${escapedCameraName}"`;
-        
-        logger.debug(`Выполняется команда для получения разрешений: ${command}`);
-        
-        exec(command, (error, stdout, stderr) => {
+        const command = `ffmpeg -f dshow -list_options true -i "video=${escapedCameraName}" -hide_banner`;
+        logger.debug(`[USBWEBCAM] Выполняется команда для получения разрешений: ${command}`);
+        exec(command, { timeout: 7000 }, (error, stdout, stderr) => {
           try {
-            // Логируем вывод ffmpeg для отладки
-            if (stderr) {
-              logger.debug(`Вывод ffmpeg stderr: ${stderr.substring(0, 500)}...`);
-            }
-            
-            // FFmpeg выводит информацию в stderr
-            if (stderr) {
-              // Общий шаблон для всех форматов разрешений (ШИРИНАxВЫСОТА)
-              const generalPattern = /\b(\d{3,4})x(\d{3,4})\b/g;
-              const detectedResolutions = [];
-              
-              // Собираем все упоминания разрешений
-              let matchGeneral;
-              while ((matchGeneral = generalPattern.exec(stderr)) !== null) {
-                const width = parseInt(matchGeneral[1]);
-                const height = parseInt(matchGeneral[2]);
-                
-                // Фильтруем явно некорректные разрешения
-                if (width >= 160 && width <= 7680 && height >= 120 && height <= 4320) {
-                  detectedResolutions.push({ 
-                    width: width, 
-                    height: height,
-                    name: `${width}x${height}`
-                  });
-                  
-                  logger.debug(`Найдено потенциальное разрешение: ${width}x${height}`);
+            const output = stderr || stdout || "";
+            const detectedResolutions = [];
+            const seenRes = new Set();
+            const pattern = /(?:vcodec=\w+|pixel_format=\w+)\s+min s=(\d+x\d+).*max s=(\d+x\d+)|s=(\d+x\d+)/g;
+            let match;
+
+            while ((match = pattern.exec(output)) !== null) {
+                 let resStr;
+                 if (match[3]) resStr = match[3];
+                 else if (match[1] && match[2]) resStr = match[2];
+                 if (resStr && !seenRes.has(resStr)) {
+                    const parsedRes = parseResolutionString(resStr);
+                    if (parsedRes) {
+                        detectedResolutions.push(parsedRes);
+                        seenRes.add(resStr);
+                    }
                 }
-              }
-              
-              // Если ничего не найдено, вернем стандартные разрешения
-              if (detectedResolutions.length === 0) {
-                logger.warn(`Не удалось обнаружить разрешения для камеры ${camera.name}, возвращаем стандартные`);
-                return resolve({
-                  supported: true,
-                  detected: false,
-                  resolutions: COMMON_RESOLUTIONS,
-                  custom_supported: true
-                });
-              }
-              
-              // Удаляем дубликаты
-              const uniqueResolutions = [];
-              const seen = new Set();
-              
-              for (const res of detectedResolutions) {
-                const key = `${res.width}x${res.height}`;
-                if (!seen.has(key)) {
-                  seen.add(key);
-                  uniqueResolutions.push(res);
-                }
-              }
-              
-              // Сортируем по размеру (от меньшего к большему)
-              uniqueResolutions.sort((a, b) => (a.width * a.height) - (b.width * b.height));
-              
-              logger.info(`Обнаружено ${uniqueResolutions.length} поддерживаемых разрешений для камеры ${camera.name}`);
-              return resolve({
-                supported: true,
-                detected: true,
-                resolutions: uniqueResolutions,
-                custom_supported: true
-              });
-            } else {
-              // Если нет вывода в stderr, возвращаем стандартные разрешения
-              logger.warn(`Не получен вывод от ffmpeg для камеры ${camera.name}, возвращаем стандартные разрешения`);
-              return resolve({
-                supported: true,
-                detected: false,
-                resolutions: COMMON_RESOLUTIONS,
-                custom_supported: true
-              });
             }
+
+            if (detectedResolutions.length === 0) {
+              logger.warn(`[USBWEBCAM] Не удалось обнаружить разрешения для камеры ${camera.name}, возвращаем стандартные`);
+              return resolve({ supported: true, detected: false, resolutions: COMMON_RESOLUTIONS, custom_supported: true });
+            }
+            detectedResolutions.sort((a, b) => (a.width * a.height) - (b.width * b.height));
+            logger.info(`[USBWEBCAM] Обнаружено ${detectedResolutions.length} поддерживаемых разрешений для камеры ${camera.name}`);
+            resolve({ supported: true, detected: true, resolutions: detectedResolutions, custom_supported: true });
           } catch (err) {
-            logger.error(`Ошибка при обработке разрешений для камеры ${camera.name}: ${err.message}`);
-            return resolve({
-              supported: false,
-              message: err.message,
-              resolutions: COMMON_RESOLUTIONS,
-              custom_supported: true
-            });
+            logger.error(`[USBWEBCAM] Ошибка при обработке разрешений для ${camera.name}: ${err.message}`);
+            resolve({ supported: false, message: err.message, resolutions: COMMON_RESOLUTIONS, custom_supported: true });
           }
         });
+      } else if (os.platform() === 'linux' && camera.index !== undefined) {
+            const devicePath = `/dev/video${camera.index}`;
+            const command = `v4l2-ctl --list-formats-ext -d ${devicePath}`;
+            logger.debug(`[USBWEBCAM] Выполняется команда для разрешений (Linux): ${command}`);
+            exec(command, { timeout: 5000 }, (error, stdout, stderr) => {
+                if (error) {
+                     logger.warn(`[USBWEBCAM] Ошибка v4l2-ctl для ${devicePath}: ${error.message}. Используем стандартные разрешения.`);
+                     return resolve({ supported: true, detected: false, resolutions: COMMON_RESOLUTIONS, custom_supported: true });
+                }
+                try {
+                     const detectedResolutions = [];
+                     const seenRes = new Set();
+                     const lines = stdout.split('\n');
+                     lines.forEach(line => {
+                         const match = line.match(/Size: Discrete\s+(\d+)x(\d+)/);
+                         if (match) {
+                             const resStr = `${match[1]}x${match[2]}`;
+                             if (!seenRes.has(resStr)) {
+                                 const parsed = parseResolutionString(resStr);
+                                 if(parsed) { detectedResolutions.push(parsed); seenRes.add(resStr); }
+                             }
+                         }
+                     });
+                    if (detectedResolutions.length === 0) {
+                         logger.warn(`[USBWEBCAM] Не удалось извлечь разрешения из v4l2-ctl для ${devicePath}. Используем стандартные.`);
+                         return resolve({ supported: true, detected: false, resolutions: COMMON_RESOLUTIONS, custom_supported: true });
+                    }
+                    detectedResolutions.sort((a, b) => (a.width * a.height) - (b.width * b.height));
+                    logger.info(`[USBWEBCAM] Обнаружено ${detectedResolutions.length} разрешений для ${devicePath} через v4l2-ctl`);
+                    resolve({ supported: true, detected: true, resolutions: detectedResolutions, custom_supported: true });
+                } catch(parseError) {
+                    logger.error(`[USBWEBCAM] Ошибка парсинга вывода v4l2-ctl для ${devicePath}: ${parseError.message}`);
+                    resolve({ supported: true, detected: false, resolutions: COMMON_RESOLUTIONS, custom_supported: true });
+                }
+            });
       } else {
-        // Для других ОС просто возвращаем стандартные разрешения
-        logger.info(`Для ОС ${os.platform()} используем стандартные разрешения`);
-        resolve({
-          supported: true,
-          detected: false,
-          resolutions: COMMON_RESOLUTIONS,
-          custom_supported: true
-        });
+         logger.info(`[USBWEBCAM] Для ОС ${os.platform()} используем стандартные разрешения`);
+         resolve({ supported: true, detected: false, resolutions: COMMON_RESOLUTIONS, custom_supported: true });
       }
     } catch (error) {
-      logger.error(`Ошибка при получении разрешений камеры: ${error.message}`);
-      resolve({
-        supported: false,
-        message: error.message,
-        resolutions: COMMON_RESOLUTIONS,
-        custom_supported: true
-      });
+      logger.error(`[USBWEBCAM] Ошибка при получении разрешений камеры: ${error.message}`);
+      resolve({ supported: false, message: error.message, resolutions: COMMON_RESOLUTIONS, custom_supported: true });
     }
   });
 }
 
-/**
- * Проверяет, поддерживается ли разрешение камерой
- * @param {Object} camera - Информация о камере
- * @param {string} resolution - Разрешение для проверки в формате "ШИРИНАxВЫСОТА"
- * @returns {Promise<boolean>} - true если разрешение поддерживается, иначе false
- */
-async function isResolutionSupported(camera, resolution) {
-  // Импортируем утилиту для проверки тестового режима, если она ещё не доступна
-  let isTestMode;
-  try {
-    const testUtil = require('../../utils/testMode');
-    isTestMode = testUtil.isTestMode;
-  } catch (e) {
-    // Функция недоступна, используем встроенную проверку
-    isTestMode = () => {
-      return isTestEnvironment() || 
-             process.env.NODE_ENV === 'test' || 
-             process.env.TESTING === 'true' ||
-             process.argv.includes('--test') ||
-             process.argv.some(arg => arg.includes('mocha'));
-    };
-  }
-  
-  // Для тестовой среды считаем, что все разрешения поддерживаются
-  if (isTestMode()) {
-    return true;
-  }
-  
-  if (!camera || !resolution) {
-    return false;
-  }
-  
-  try {
-    // Разбираем проверяемое разрешение
-    const [width, height] = resolution.split('x').map(Number);
-    
-    // Если не удалось разобрать разрешение
-    if (!width || !height) {
-      logger.warn(`Неправильный формат разрешения: ${resolution}`);
-      return false;
+function parseResolutionString(resStr) {
+    const parts = resStr.split('x');
+    if (parts.length === 2) {
+        const width = parseInt(parts[0]);
+        const height = parseInt(parts[1]);
+        if (!isNaN(width) && !isNaN(height) && width > 0 && height > 0) return { width, height, name: `${width}x${height}` };
     }
-    
-    // Получаем информацию о поддерживаемых разрешениях
-    const resolutionsInfo = await getCameraResolutions(camera);
-    
-    // Если информация о разрешениях недоступна, используем стандартные
-    if (!resolutionsInfo.supported) {
-      // Проверяем среди стандартных разрешений
-      return COMMON_RESOLUTIONS.some(r => r.width === width && r.height === height);
-    }
-    
-    // Если min/max разрешения обнаружены, проверяем, попадает ли запрашиваемое разрешение в диапазон
-    if (resolutionsInfo.min_width && resolutionsInfo.max_width && 
-        resolutionsInfo.min_height && resolutionsInfo.max_height) {
-      return (width >= resolutionsInfo.min_width && width <= resolutionsInfo.max_width &&
-              height >= resolutionsInfo.min_height && height <= resolutionsInfo.max_height);
-    }
-    
-    // Проверяем в списке обнаруженных разрешений
-    const supported = resolutionsInfo.resolutions && 
-                     resolutionsInfo.resolutions.some(r => r.width === width && r.height === height);
-    
-    if (supported) {
-      return true;
-    } else {
-      // Если не нашли точное совпадение, проверяем, поддерживается ли произвольное разрешение
-      return resolutionsInfo.custom_supported === true;
-    }
-  } catch (error) {
-    logger.error(`Ошибка при проверке поддерживаемого разрешения: ${error.message}`);
-    // В случае ошибки лучше разрешить использование
-    return true;
-  }
+    return null;
 }
 
-/**
- * Получение списка поддерживаемых форматов для камер
- * @returns {Array} - Массив поддерживаемых форматов
- */
 function getSupportedFormats() {
-  return [
-    { format: 'JPEG', mime: 'image/jpeg', quality: true },
-    { format: 'PNG', mime: 'image/png', quality: false }
-  ];
+  return [ { format: 'JPEG', mime: 'image/jpeg', quality: true } ];
 }
 
-/**
- * Получение фото с камеры (обновленная версия)
- * @param {Object} device - Объект устройства из базы данных
- * @param {Object} interfaceInfo - Информация об интерфейсе подключения
- * @returns {Promise<Object>} - Объект с информацией о полученном фото
- */
-async function getPhoto(device, interfaceInfo) {
-  // Включаем тестовый режим только если действительно находимся в тестовой среде
-  const strictTestMode = isTestEnvironment();
-  if (strictTestMode) {
-    logger.info('Обнаружен тестовый режим, используем тестовое изображение');
+async function isResolutionSupported(camera, resolution) {
+  if (isTestEnvironment()) return true;
+  if (!camera || !resolution) return false;
+  try {
+    const [width, height] = resolution.split('x').map(Number);
+    if (!width || !height) return false;
+    const resolutionsInfo = camera.resolutions || await getCameraResolutions(camera);
+    if (!resolutionsInfo.supported && !resolutionsInfo.detected) return COMMON_RESOLUTIONS.some(r => r.width === width && r.height === height);
+    const supported = resolutionsInfo.resolutions?.some(r => r.width === width && r.height === height);
+    if (supported) return true;
+    return resolutionsInfo.custom_supported === true;
+  } catch (error) {
+    logger.error(`[USBWEBCAM] Ошибка при проверке разрешения ${resolution} для ${camera.name}: ${error.message}`);
+    return true;
+  }
+}
+
+// --- Обработчики команд ---
+const getPhotoHandler = async (device, parameters, interfaceInfo) => {
+  if (isTestEnvironment()) {
+    logger.info('[USBWEBCAM] Обнаружен тестовый режим, используем тестовое изображение');
     return getTestImage();
   }
-  
   try {
-    // Проверяем минимальные необходимые данные
-    if (!device || !device.id) {
-      throw new Error('Не указано устройство');
-    }
-    
-    // Получаем список доступных камер
+    if (!device || !device.id) throw new Error('Не указано устройство');
     const cameras = await listCameras();
-    if (cameras.length === 0) {
-      throw new Error('Не найдено ни одной камеры');
-    }
-    
-    // Определяем индекс камеры из конфигурации устройства
-    let cameraIndex = 0;
-    if (interfaceInfo && interfaceInfo.config && typeof interfaceInfo.config.deviceIndex === 'number') {
-      cameraIndex = interfaceInfo.config.deviceIndex;
-    }
-    
-    // Находим камеру по индексу
+    if (cameras.length === 0) throw new Error('Не найдено ни одной USB камеры');
+
+    const cameraIndex = interfaceInfo.config?.deviceIndex ?? 0;
     const selectedCamera = cameras.find(cam => cam.index === cameraIndex);
-    
-    // Если камера с нужным индексом не найдена - возвращаем ошибку вместо тестового изображения
-    if (!selectedCamera) {
-      // Список доступных индексов для более информативного сообщения об ошибке
-      const availableIndices = cameras.map(cam => cam.index).join(', ');
-      const errorMsg = `Камера с индексом ${cameraIndex} не найдена. Доступные индексы камер: [${availableIndices}]`;
-      logger.error(errorMsg);
-      throw new Error(errorMsg);
-    }
-    
-    logger.info(`Выбрана камера: ${JSON.stringify(selectedCamera)}`);
-    
-    // Получаем параметры из конфигурации
-    let resolution = (interfaceInfo && interfaceInfo.config && interfaceInfo.config.resolution) || '1280x720';
-    const quality = (interfaceInfo && interfaceInfo.config && interfaceInfo.config.quality) || 90;
-    const delay = (interfaceInfo && interfaceInfo.config && interfaceInfo.config.delay) || 0;
-    
-    // Проверяем поддерживаемое разрешение (только для не-тестовой среды)
-    const isSupported = await isResolutionSupported(selectedCamera, resolution);
+    if (!selectedCamera) throw new Error(`Камера с индексом ${cameraIndex} не найдена. Доступные индексы: [${cameras.map(cam => cam.index).join(', ')}]`);
+
+    logger.info(`[USBWEBCAM] Выбрана камера: ${selectedCamera.name} (индекс: ${cameraIndex})`);
+    let resolution = interfaceInfo.config?.resolution || selectedCamera.default_config.resolution || '1280x720';
+    const quality = interfaceInfo.config?.quality || selectedCamera.default_config.quality || 90;
+    const delay = interfaceInfo.config?.delay || selectedCamera.default_config.delay || 0;
+    const supportedInfo = selectedCamera.resolutions || await getCameraResolutions(selectedCamera);
+    const isSupported = supportedInfo.resolutions?.some(r => `${r.width}x${r.height}` === resolution) || supportedInfo.custom_supported;
+
     if (!isSupported) {
-      logger.warn(`Разрешение ${resolution} не поддерживается камерой ${selectedCamera.name}. Используем стандартное разрешение.`);
-      
-      // Если у камеры есть информация о разрешениях, используем самое близкое
-      if (selectedCamera.resolutions && selectedCamera.resolutions.resolutions && 
-          selectedCamera.resolutions.resolutions.length > 0) {
-        
-        // Разбираем запрошенное разрешение
-        const [reqWidth, reqHeight] = resolution.split('x').map(Number);
-        const reqPixels = reqWidth * reqHeight;
-        
-        // Находим ближайшее поддерживаемое разрешение
-        let closestResolution = selectedCamera.resolutions.resolutions[0];
-        let minDiff = Math.abs((closestResolution.width * closestResolution.height) - reqPixels);
-        
-        selectedCamera.resolutions.resolutions.forEach(res => {
-          const diff = Math.abs((res.width * res.height) - reqPixels);
-          if (diff < minDiff) {
-            minDiff = diff;
-            closestResolution = res;
-          }
-        });
-        
-        // Используем ближайшее разрешение
-        resolution = `${closestResolution.width}x${closestResolution.height}`;
-        logger.info(`Используем ближайшее поддерживаемое разрешение: ${resolution}`);
-      } else {
-        // Если нет информации о разрешениях, используем стандартное 640x480
-        resolution = '640x480';
-        logger.info(`Используем стандартное разрешение: ${resolution}`);
-      }
+        const defaultRes = selectedCamera.default_config.resolution || '640x480';
+        logger.warn(`[USBWEBCAM] Разрешение ${resolution} может не поддерживаться ${selectedCamera.name}. Используем ${defaultRes}`);
+        resolution = defaultRes;
     }
-    
-    // Создаем временный файл для сохранения фото
+
     const tempDir = getTempDirectory();
     const filename = `webcam_${device.id}_${Date.now()}.jpg`;
     const filePath = path.join(tempDir, filename);
-    
-    logger.info(`Делаем снимок с камеры ${device.name} (индекс: ${cameraIndex}), сохраняем во временный файл: ${filePath}`);
-    
+    logger.info(`[USBWEBCAM] Снимок с ${device.name} (idx: ${cameraIndex}, res: ${resolution}, q: ${quality}). Задержка: ${delay}с. Файл: ${filePath}`);
+
+    const useFFmpeg = checkFFmpegAvailability();
     try {
-      // Проверяем доступность FFmpeg
-      const hasFFmpeg = checkFFmpegAvailability();
-      
-      // Используем FFmpeg для получения снимка, если он доступен
-      if (hasFFmpeg) {
-        await captureWithFFmpeg(selectedCamera, filePath, resolution, delay);
-      } else {
-        // Используем node-webcam как запасной вариант
-        await captureWithNodeWebcam(cameraIndex, filePath, resolution, quality);
-      }
-      
-      // Проверяем, что файл был создан и имеет ненулевой размер
-      if (!fs.existsSync(filePath) || fs.statSync(filePath).size === 0) {
-        throw new Error('Не удалось получить фото: файл не создан или пуст');
-      }
-      
-      const fileSize = fs.statSync(filePath).size;
-      logger.info(`Снимок успешно получен: ${filePath}, размер: ${fileSize} байт`);
-      
-      // Возвращаем информацию о снимке
-      return {
-        path: filePath,
-        filename: filename,
-        size: fileSize,
-        resolution: resolution,
-        format: 'JPEG',
-        metadata: {
-          device_name: device.name,
-          device_type: 'camera',
-          camera_index: cameraIndex,
-          camera_name: selectedCamera.name,
-          interface_type: device.interface_type,
-          platform: os.platform(),
-          created_at: new Date().toISOString(),
-          method: hasFFmpeg ? 'FFmpeg' : 'NodeWebcam',
-          capture_delay: delay
+        if (useFFmpeg) {
+            logger.debug('[USBWEBCAM] Попытка захвата через FFmpeg...');
+            await captureWithFFmpeg(selectedCamera, filePath, resolution, delay);
+        } else {
+            logger.debug('[USBWEBCAM] Попытка захвата через node-webcam...');
+            await captureWithNodeWebcam(selectedCamera, filePath, resolution, quality, delay);
         }
-      };
-    } catch (error) {
-      // В этом блоке обрабатываем только ошибки захвата изображения
-      logger.error(`Ошибка при получении снимка с камеры: ${error.message}`);
-      
-      // Вместо использования тестового изображения, пробуем использовать node-webcam 
-      // как запасной вариант, если FFmpeg не сработал
-      if (hasFFmpeg) {
-        logger.info('Пробуем получить снимок через node-webcam после ошибки FFmpeg');
-        try {
-          await captureWithNodeWebcam(cameraIndex, filePath, '640x480', quality);
-          
-          // Проверяем, получилось ли фото через node-webcam
-          if (fs.existsSync(filePath) && fs.statSync(filePath).size > 0) {
-            const fileSize = fs.statSync(filePath).size;
-            logger.info(`Снимок успешно получен через node-webcam: ${filePath}, размер: ${fileSize} байт`);
-            
-            // Возвращаем информацию о снимке
-            return {
-              path: filePath,
-              filename: filename,
-              size: fileSize,
-              resolution: '640x480', // Используем стандартное разрешение для запасного варианта
-              format: 'JPEG',
-              metadata: {
-                device_name: device.name,
-                device_type: 'camera',
-                camera_index: cameraIndex,
-                camera_name: selectedCamera.name,
-                interface_type: device.interface_type,
-                platform: os.platform(),
-                created_at: new Date().toISOString(),
-                method: 'NodeWebcam (fallback)',
-                capture_delay: delay
-              }
-            };
-          }
-        } catch (webcamError) {
-          logger.error(`Запасной вариант также не сработал: ${webcamError.message}`);
-        }
-      }
-      
-      // Если ни один из методов не сработал - генерируем ошибку вместо тестового изображения
-      throw new Error(`Не удалось получить фото с камеры: ${error.message}`);
+    } catch (captureError) {
+        logger.error(`[USBWEBCAM] Ошибка при основном методе захвата (${useFFmpeg ? 'FFmpeg' : 'node-webcam'}): ${captureError.message}`);
+        const fallbackUseFFmpeg = !useFFmpeg && checkFFmpegAvailability();
+        const fallbackUseNodeWebcam = useFFmpeg;
+        if (fallbackUseNodeWebcam) {
+            logger.info('[USBWEBCAM] Попытка захвата через node-webcam (запасной вариант)...');
+            try { await captureWithNodeWebcam(selectedCamera, filePath, resolution, quality, delay); }
+            catch (fallbackError) { logger.error(`[USBWEBCAM] Запасной метод (node-webcam) также не сработал: ${fallbackError.message}`); throw fallbackError; }
+        } else if (fallbackUseFFmpeg) {
+             logger.info('[USBWEBCAM] Попытка захвата через FFmpeg (запасной вариант)...');
+             try { await captureWithFFmpeg(selectedCamera, filePath, resolution, delay); }
+             catch (fallbackError) { logger.error(`[USBWEBCAM] Запасной метод (FFmpeg) также не сработал: ${fallbackError.message}`); throw fallbackError; }
+        } else { throw captureError; }
     }
+
+    if (!fs.existsSync(filePath) || fs.statSync(filePath).size === 0) {
+       try { if (fs.existsSync(filePath)) fs.unlinkSync(filePath); } catch(e){}
+      throw new Error('Не удалось получить фото: файл не создан или пуст');
+    }
+    const fileSize = fs.statSync(filePath).size;
+    logger.info(`[USBWEBCAM] Снимок успешно получен: ${filePath}, размер: ${fileSize} байт`);
+
+    return {
+      path: filePath, filename: filename, size: fileSize, resolution: resolution, format: 'JPEG',
+      metadata: { device_name: device.name, device_type: 'camera', camera_index: cameraIndex, camera_name: selectedCamera.name, interface_type: device.interface_type, platform: os.platform(), created_at: new Date().toISOString(), method: useFFmpeg ? 'FFmpeg' : 'NodeWebcam', capture_delay: delay }
+    };
   } catch (error) {
-    // Основной блок обработки ошибок
-    logger.error(`Ошибка при получении фото с камеры: ${error.message}`);
-    
-    // Всегда выбрасываем ошибку вместо использования тестового изображения
-    // Это изменение в логике позволит избежать тихой генерации некорректного изображения
+    logger.error(`[USBWEBCAM] Ошибка в getPhotoHandler: ${error.message}`);
     throw error;
   }
-}
+};
 
-/**
- * Получение снимка с камеры с помощью FFmpeg
- * @param {Object} camera - Информация о камере
- * @param {string} outputPath - Путь для сохранения фото
- * @param {string} resolution - Разрешение в формате "ШИРИНАxВЫСОТА"
- * @param {number} delay - Задержка перед снимком в секундах
- * @returns {Promise<void>}
- */
-async function captureWithFFmpeg(camera, outputPath, resolution, delay) {
-  return new Promise((resolve, reject) => {
-    try {
-      logger.info(`Подготовка к захвату через FFmpeg: камера ${camera.name}, индекс ${camera.index}`);
-      
-      // Подготавливаем команду FFmpeg
-      const [width, height] = resolution.split('x');
-      
-      // Экранируем кавычки в имени камеры (если они есть)
-      const escapedCameraName = camera.name.replace(/"/g, '\\"');
-      
-      logger.info(`Настройки FFmpeg: формат=dshow, устройство=video=${escapedCameraName}, разрешение=${resolution}, задержка=${delay}с`);
-      
-      // Если указана задержка, ждем перед снимком
-      if (delay > 0) {
-        logger.info(`Ожидание ${delay} секунд перед захватом изображения...`);
-      }
-      
-      setTimeout(() => {
-        // Формируем команду FFmpeg - изменяем формат команды
-        // Используем видео-устройство как параметр в одинарных кавычках
-        const ffmpegCommand = `ffmpeg -f dshow -video_size ${resolution} -i "video=${escapedCameraName}" -frames:v 1 -y "${outputPath}"`;
-        
-        logger.info(`Запуск FFmpeg с командой: ${ffmpegCommand}`);
-        
-        // Запускаем FFmpeg
-        exec(ffmpegCommand, (error, stdout, stderr) => {
-          if (error) {
-            logger.error(`Ошибка FFmpeg: ${error.message}`);
-            logger.debug(`Вывод stderr: ${stderr}`);
-            
-            // Пробуем с более простой командой без указания разрешения
-            const fallbackCommand = `ffmpeg -f dshow -i "video=${escapedCameraName}" -frames:v 1 -y "${outputPath}"`;
-            logger.info(`Пробуем запасную команду: ${fallbackCommand}`);
-            
-            exec(fallbackCommand, (fallbackError, fallbackStdout, fallbackStderr) => {
-              if (fallbackError) {
-                logger.error(`Запасная команда тоже не сработала: ${fallbackError.message}`);
-                return reject(new Error(`Ошибка при захвате через FFmpeg: ${fallbackError.message}`));
-              }
-              
-              // Проверяем, что файл был создан
-              if (fs.existsSync(outputPath)) {
-                logger.info(`FFmpeg (запасной метод) успешно создал файл: ${outputPath}`);
-                return resolve();
-              } else {
-                logger.error('FFmpeg не создал файл');
-                return reject(new Error('FFmpeg не создал файл'));
-              }
-            });
-            return;
-          }
-          
-          // Проверяем, что файл был создан
-          if (fs.existsSync(outputPath)) {
-            logger.info(`FFmpeg успешно создал файл: ${outputPath}`);
-            return resolve();
-          } else {
-            logger.error('FFmpeg не создал файл');
-            return reject(new Error('FFmpeg не создал файл'));
-          }
-        });
-      }, delay * 1000);
-    } catch (error) {
-      logger.error(`Ошибка при захвате через FFmpeg: ${error.message}`);
-      reject(error);
-    }
-  });
-}
-
-/**
- * Получение снимка с камеры с помощью node-webcam
- * @param {number} cameraIndex - Индекс камеры
- * @param {string} outputPath - Путь для сохранения фото
- * @param {string} resolution - Разрешение в формате "ШИРИНАxВЫСОТА"
- * @param {number} quality - Качество сжатия JPEG (0-100)
- * @returns {Promise<void>}
- */
-async function captureWithNodeWebcam(cameraIndex, outputPath, resolution, quality) {
-  return new Promise((resolve, reject) => {
-    try {
-      logger.info(`Подготовка к захвату через node-webcam: камера с индексом ${cameraIndex}`);
-      
-      // Получаем размеры из строки разрешения
-      const [width, height] = resolution.split('x').map(Number);
-      
-      // Настройки для node-webcam
-      const options = {
-        width: width,
-        height: height,
-        quality: quality,
-        delay: 0,
-        saveShots: true,
-        output: 'jpeg',
-        device: false, // Автоматический выбор устройства
-        callbackReturn: 'location',
-        verbose: true
-      };
-      
-      // Создаем экземпляр камеры
-      const Webcam = NodeWebcam.create(options);
-      
-      // Делаем снимок
-      Webcam.capture(outputPath, (err, data) => {
-        if (err) {
-          logger.error(`Ошибка node-webcam: ${err.message}`);
-          return reject(new Error(`Ошибка при захвате через node-webcam: ${err.message}`));
-        }
-        
-        // Проверяем, что файл был создан
-        if (fs.existsSync(outputPath)) {
-          logger.info(`node-webcam успешно создал файл: ${outputPath}`);
-          return resolve();
-        } else {
-          logger.error('node-webcam не создал файл');
-          return reject(new Error('node-webcam не создал файл'));
-        }
-      });
-    } catch (error) {
-      logger.error(`Ошибка при захвате через node-webcam: ${error.message}`);
-      reject(error);
-    }
-  });
-}
-
-/**
- * Получение статуса камеры
- * @param {Object} device - Объект устройства из базы данных
- * @param {Object} interfaceInfo - Информация об интерфейсе подключения
- * @returns {Promise<Object>} - Объект с информацией о статусе камеры
- */
-async function getStatus(device, interfaceInfo) {
+const getStatusHandler = async (device, parameters, interfaceInfo) => {
+  if (isTestEnvironment()) {
+    return { is_available: true, is_connected: true, status: 'OK', name: 'Test Camera 0', index: 0, resolution: interfaceInfo.config?.resolution || '1280x720', resolution_supported: true, supported_resolutions: COMMON_RESOLUTIONS.map(r => `${r.width}x${r.height}`), supported_formats: getSupportedFormats().map(f => f.format), timestamp: new Date().toISOString(), device_info: { Status: 'OK', FriendlyName: 'Test Camera 0' } };
+  }
   try {
-    // В тестовой среде возвращаем эмулированный статус
-    if (isTestEnvironment()) {
-      return {
-        is_available: true,
-        is_connected: true,
-        status: 'OK',
-        resolution: '1280x720',
-        timestamp: new Date().toISOString(),
-        device_info: {
-          name: 'Test Camera',
-          index: 0
-        }
-      };
-    }
-    
-    // Получаем список доступных камер
     const cameras = await listCameras();
-    
-    // Определяем индекс камеры из конфигурации устройства
-    let cameraIndex = 0;
-    if (interfaceInfo && interfaceInfo.config && typeof interfaceInfo.config.deviceIndex === 'number') {
-      cameraIndex = interfaceInfo.config.deviceIndex;
-    }
-    
-    // Находим камеру по индексу
+    const cameraIndex = interfaceInfo.config?.deviceIndex ?? 0;
     const selectedCamera = cameras.find(cam => cam.index === cameraIndex);
-    
     if (!selectedCamera) {
-      // Список доступных индексов для более информативного сообщения
       const availableIndices = cameras.map(cam => cam.index).join(', ');
-      
-      return {
-        is_available: false,
-        is_connected: false,
-        error: `Камера с индексом ${cameraIndex} не найдена. Доступные индексы камер: [${availableIndices}]`,
-        timestamp: new Date().toISOString(),
-        available_cameras: cameras.length
-      };
+      return { is_available: false, is_connected: false, error: `Камера с индексом ${cameraIndex} не найдена. Доступные индексы: [${availableIndices}]`, timestamp: new Date().toISOString(), available_cameras: cameras.length };
     }
-    
-    // Проверяем поддерживаемое разрешение, если оно указано
-    let resolutionSupported = true;
-    let supportedResolutions = [];
-    
-    if (interfaceInfo && interfaceInfo.config && interfaceInfo.config.resolution) {
-      resolutionSupported = await isResolutionSupported(selectedCamera, interfaceInfo.config.resolution);
-      
-      if (selectedCamera.resolutions && selectedCamera.resolutions.resolutions) {
-        supportedResolutions = selectedCamera.resolutions.resolutions.map(r => `${r.width}x${r.height}`);
-      }
-    }
-    
-    // Возвращаем информацию о камере
+    const resolutionsInfo = selectedCamera.resolutions || await getCameraResolutions(selectedCamera);
+    const supportedResolutions = resolutionsInfo?.resolutions?.map(r => `${r.width}x${r.height}`) || [];
+    const currentResolution = interfaceInfo.config?.resolution || selectedCamera.default_config.resolution;
+    const resolutionSupported = resolutionsInfo?.resolutions?.some(r => `${r.width}x${r.height}` === currentResolution) || resolutionsInfo?.custom_supported;
+    const formatsInfo = selectedCamera.formats || getSupportedFormats();
+    const supportedFormats = formatsInfo.map(f => f.format);
+
     return {
-      is_available: true,
-      is_connected: selectedCamera.is_connected,
-      status: selectedCamera.status,
-      name: selectedCamera.name,
-      index: selectedCamera.index,
-      resolution: (interfaceInfo && interfaceInfo.config && interfaceInfo.config.resolution) || '1280x720',
-      resolution_supported: resolutionSupported,
-      supported_resolutions: supportedResolutions,
-      timestamp: new Date().toISOString(),
-      device_info: selectedCamera.device_info || {}
+      is_available: true, is_connected: selectedCamera.is_connected ?? true, status: selectedCamera.status || 'OK', name: selectedCamera.name, index: selectedCamera.index, resolution: currentResolution, resolution_supported: resolutionSupported, supported_resolutions: supportedResolutions, supported_formats: supportedFormats, timestamp: new Date().toISOString(), device_info: selectedCamera.device_info || {}
     };
   } catch (error) {
-    logger.error(`Ошибка при получении статуса камеры: ${error.message}`);
-    return {
-      is_available: false,
-      is_connected: false,
-      error: error.message,
-      timestamp: new Date().toISOString()
-    };
+    logger.error(`[USBWEBCAM] Ошибка при получении статуса камеры: ${error.message}`);
+    return { is_available: false, is_connected: false, error: error.message, timestamp: new Date().toISOString() };
   }
+};
+
+// --- Вспомогательные функции для захвата изображения ---
+async function captureWithFFmpeg(camera, outputPath, resolution, delay) {
+   return new Promise((resolve, reject) => {
+    try {
+      logger.info(`[USBWEBCAM_FFMPEG] Захват: ${camera.name}, индекс ${camera.index}, разрешение ${resolution}, задержка ${delay}с`);
+      const escapedCameraName = camera.name.replace(/"/g, '\\"');
+      const inputDevice = os.platform() === 'win32' ? `"video=${escapedCameraName}"` : `/dev/video${camera.index}`;
+      const format = os.platform() === 'win32' ? 'dshow' : 'v4l2';
+      let ffmpegCommand = `ffmpeg -f ${format} -video_size ${resolution} -i ${inputDevice}`;
+
+       if (delay > 0) {
+            logger.info(`[USBWEBCAM_FFMPEG] Ожидание ${delay} секунд перед захватом...`);
+            setTimeout(() => {
+                 const cmdWithDelay = `ffmpeg -f ${format} -video_size ${resolution} -i ${inputDevice} -frames:v 1 -q:v 2 -y "${outputPath}"`;
+                 logger.info(`[USBWEBCAM_FFMPEG] Запуск команды (после задержки): ${cmdWithDelay}`);
+                 runFFmpegCommand(cmdWithDelay, outputPath, resolve, reject);
+            }, delay * 1000);
+            return;
+       }
+       ffmpegCommand += ` -frames:v 1 -q:v 2 -y "${outputPath}"`;
+       logger.info(`[USBWEBCAM_FFMPEG] Запуск команды: ${ffmpegCommand}`);
+       runFFmpegCommand(ffmpegCommand, outputPath, resolve, reject);
+    } catch (error) {
+      logger.error(`[USBWEBCAM_FFMPEG] Исключение при подготовке к захвату: ${error.message}`);
+      reject(error);
+    }
+  });
 }
 
+function runFFmpegCommand(ffmpegCommand, outputPath, resolve, reject) {
+     const ffmpegProcess = exec(ffmpegCommand, { timeout: 15000 }, (error, stdout, stderr) => {
+        if (error) {
+          logger.error(`[USBWEBCAM_FFMPEG] Ошибка FFmpeg: ${error.message}`);
+          logger.debug(`[USBWEBCAM_FFMPEG] Stderr: ${stderr}`);
+          return reject(new Error(`Ошибка при захвате через FFmpeg: ${error.message}`));
+        }
+        if (!fs.existsSync(outputPath) || fs.statSync(outputPath).size === 0) {
+          logger.error('[USBWEBCAM_FFMPEG] FFmpeg завершился, но файл не создан или пуст.');
+          logger.debug(`[USBWEBCAM_FFMPEG] Stdout: ${stdout}`);
+          logger.debug(`[USBWEBCAM_FFMPEG] Stderr: ${stderr}`);
+           try { if (fs.existsSync(outputPath)) fs.unlinkSync(outputPath); } catch(e){}
+          return reject(new Error('FFmpeg не создал корректный файл'));
+        }
+        logger.info(`[USBWEBCAM_FFMPEG] Файл успешно создан: ${outputPath}`);
+        resolve();
+      });
+       ffmpegProcess.on('error', (spawnError) => {
+            logger.error(`[USBWEBCAM_FFMPEG] Ошибка запуска FFmpeg: ${spawnError.message}`);
+            reject(spawnError);
+       });
+}
+
+async function captureWithNodeWebcam(camera, outputPath, resolution, quality, delay) {
+  return new Promise((resolve, reject) => {
+    try {
+      logger.info(`[USBWEBCAM_NODE] Захват: ${camera.name}, индекс ${camera.index}, разрешение ${resolution}, задержка ${delay}с`);
+      const [width, height] = resolution.split('x').map(Number);
+      const options = {
+        width: width, height: height, quality: quality, delay: delay, saveShots: true, output: 'jpeg',
+        device: (os.platform() === 'linux' && camera.index !== undefined) ? `/dev/video${camera.index}` : false,
+        callbackReturn: 'location', verbose: false
+      };
+      const Webcam = NodeWebcam.create(options);
+      Webcam.on('error', (err) => { logger.error(`[USBWEBCAM_NODE] Webcam emitted error: ${err}`); });
+      Webcam.capture(outputPath, (err, data) => {
+        if (err) { logger.error(`[USBWEBCAM_NODE] Ошибка node-webcam capture: ${err.message || err}`); return reject(new Error(`Ошибка node-webcam capture: ${err.message || err}`)); }
+        if (!fs.existsSync(outputPath) || fs.statSync(outputPath).size === 0) {
+             logger.error('[USBWEBCAM_NODE] node-webcam завершился, но файл не создан или пуст.');
+              try { if (fs.existsSync(outputPath)) fs.unlinkSync(outputPath); } catch(e){}
+             return reject(new Error('node-webcam не создал корректный файл'));
+        }
+        logger.info(`[USBWEBCAM_NODE] Файл успешно создан: ${outputPath}`);
+        resolve();
+      });
+    } catch (error) {
+      logger.error(`[USBWEBCAM_NODE] Исключение при захвате: ${error.message}`);
+      reject(error);
+    }
+  });
+}
+
+// --- Экспорт метаданных и обработчиков ---
 module.exports = {
+  description: "Модуль для управления USB веб-камерами. Использует FFmpeg (предпочтительно) или node-webcam для захвата изображений. Позволяет получать фото и статус камеры.",
+  commands: {
+    getPhoto: {
+      description: "Захватывает фотографию с указанной USB веб-камеры. Параметры (разрешение, качество, задержка) берутся из конфигурации интерфейса устройства.",
+      parameters: [],
+      handler: getPhotoHandler
+    },
+    getStatus: {
+      description: "Получает текущий статус указанной USB веб-камеры (доступность, подключение, имя, индекс, текущее разрешение и поддерживаемые).",
+      parameters: [],
+      handler: getStatusHandler
+    }
+  },
+  // Экспортируем также вспомогательные функции, используемые контроллером
   listCameras,
-  getPhoto,
-  getStatus,
   getCameraResolutions,
   getSupportedFormats,
+  isResolutionSupported,
   isTestEnvironment,
-  getTestImage,
-  isResolutionSupported
+  getTestImage
 };

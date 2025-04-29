@@ -1,97 +1,66 @@
-// src/modules/ventilation/moduleA.js
+// src/modules/ventilation/test_ventilation_basic.js
+const logger = require('../../utils/logger');
 
-/**
- * Включение системы вентиляции с указанной мощностью
- * @param {Object} device - Устройство из базы данных
- * @param {number} power - Мощность вентиляции в процентах (0-100)
- * @param {Object} interfaceInfo - Информация об интерфейсе подключения устройства
- */
-const turnOn = async (device, power = 100, interfaceInfo) => {
-  // Логика включения вентиляции с учетом интерфейса подключения
-  console.log(`[МОДУЛЬ] Вентиляция ${device.id} включается с мощностью ${power}% через интерфейс ${interfaceInfo.type}.`);
-  
-  // Обработка различных типов интерфейсов
-  switch(interfaceInfo.type) {
-    case 'USB':
-      console.log('[МОДУЛЬ] Используется прямое USB-подключение для управления вентиляцией.');
-      console.log(`[МОДУЛЬ] Отправка команды включения вентиляции с мощностью ${power}%.`);
-      break;
-    case 'COM':
-      console.log(`[МОДУЛЬ] Отправка команды через COM-порт: ${interfaceInfo.config.com_port}.`);
-      console.log(`[МОДУЛЬ] Команда: VENT:ON:${power}`);
-      break;
-    case 'RS485':
-      console.log(`[МОДУЛЬ] Отправка команды по шине RS-485 на адрес ${interfaceInfo.config.device_address}.`);
-      console.log(`[МОДУЛЬ] Команда включения вентиляции с мощностью ${power}%.`);
-      break;
-    case 'GPIO':
-      if (power === 100) {
-        console.log(`[МОДУЛЬ] Установка GPIO пина ${interfaceInfo.port} в высокий уровень.`);
-      } else {
-        console.log(`[МОДУЛЬ] Установка PWM на GPIO пине ${interfaceInfo.port} со значением ${power}%.`);
-      }
-      break;
-    case 'WiFi':
-      console.log(`[МОДУЛЬ] Отправка HTTP запроса на IP: ${interfaceInfo.config.ip_address}:${interfaceInfo.config.port}/ventilation/on?power=${power}.`);
-      break;
-    case 'Other':
-      console.log('[МОДУЛЬ] Используется нестандартный интерфейс для управления вентиляцией.');
-      break;
-    default:
-      console.log(`[МОДУЛЬ] Неизвестный тип интерфейса: ${interfaceInfo.type}.`);
-  }
-  
-  // Если указан порт устройства, используем его
-  if (interfaceInfo.port !== undefined && interfaceInfo.port !== null) {
-    console.log(`[МОДУЛЬ] Используется порт устройства: ${interfaceInfo.port}.`);
-  }
-  
-  // В реальном приложении здесь будет логика взаимодействия с железом
+let ventilationState = { // Состояние для имитации getStatus
+    is_active: false,
+    power: 0
 };
 
-/**
- * Выключение системы вентиляции
- * @param {Object} device - Устройство из базы данных
- * @param {Object} interfaceInfo - Информация об интерфейсе подключения устройства
- */
-const turnOff = async (device, interfaceInfo) => {
-  // Логика выключения вентиляции с учетом интерфейса подключения
-  console.log(`[МОДУЛЬ] Вентиляция ${device.id} выключается через интерфейс ${interfaceInfo.type}.`);
-  
-  // Обработка различных типов интерфейсов
-  switch(interfaceInfo.type) {
-    case 'USB':
-      console.log('[МОДУЛЬ] Используется прямое USB-подключение для выключения вентиляции.');
-      break;
-    case 'COM':
-      console.log(`[МОДУЛЬ] Отправка команды выключения через COM-порт: ${interfaceInfo.config.com_port}.`);
-      console.log('[МОДУЛЬ] Команда: VENT:OFF');
-      break;
-    case 'RS485':
-      console.log(`[МОДУЛЬ] Отправка команды выключения по шине RS-485 на адрес ${interfaceInfo.config.device_address}.`);
-      break;
-    case 'GPIO':
-      console.log(`[МОДУЛЬ] Установка GPIO пина ${interfaceInfo.port} в низкий уровень.`);
-      break;
-    case 'WiFi':
-      console.log(`[МОДУЛЬ] Отправка HTTP запроса на IP: ${interfaceInfo.config.ip_address}:${interfaceInfo.config.port}/ventilation/off.`);
-      break;
-    case 'Other':
-      console.log('[МОДУЛЬ] Используется нестандартный интерфейс для выключения вентиляции.');
-      break;
-    default:
-      console.log(`[МОДУЛЬ] Неизвестный тип интерфейса: ${interfaceInfo.type}.`);
-  }
-  
-  // Если указан порт устройства, используем его
-  if (interfaceInfo.port !== undefined && interfaceInfo.port !== null) {
-    console.log(`[МОДУЛЬ] Используется порт устройства: ${interfaceInfo.port}.`);
-  }
-  
-  // В реальном приложении здесь будет логика взаимодействия с железом
+// --- Обработчики команд ---
+
+const turnOnHandler = async (device, parameters, interfaceInfo) => {
+  const power = parameters?.power ?? 100;
+  logger.info(`[VENTILATION_TEST_BASIC] Вентиляция ${device.id} включается с мощностью ${power}% через интерфейс ${interfaceInfo.type}.`);
+  ventilationState.is_active = true;
+  ventilationState.power = power;
+  return { success: true, state: { ...ventilationState } };
 };
 
+const turnOffHandler = async (device, parameters, interfaceInfo) => {
+  logger.info(`[VENTILATION_TEST_BASIC] Вентиляция ${device.id} выключается через интерфейс ${interfaceInfo.type}.`);
+  ventilationState.is_active = false;
+  ventilationState.power = 0;
+  return { success: true, state: { ...ventilationState } };
+};
+
+const getStatusHandler = async (device, parameters, interfaceInfo) => {
+    logger.info(`[VENTILATION_TEST_BASIC] Запрос статуса для ${device.id}.`);
+    // Добавим имитацию оборотов, если есть performance
+    let rpm = null;
+    if (device.performance && ventilationState.is_active) {
+        rpm = Math.round((device.performance * ventilationState.power) / 100);
+    }
+    return {
+        is_active: ventilationState.is_active,
+        power: ventilationState.power,
+        current_rpm: rpm,
+        max_rpm: device.performance || null,
+        status: ventilationState.is_active ? 'Active' : 'Inactive',
+        interface_type: interfaceInfo.type,
+    };
+};
+
+// --- Экспорт метаданных и обработчиков ---
 module.exports = {
-  turnOn,
-  turnOff,
+  description: "Базовый тестовый модуль для системы вентиляции. Имитирует включение/выключение с заданной мощностью и получение статуса.",
+
+  commands: {
+    turnOn: {
+      description: "Включает вентиляцию с заданной мощностью (имитация).",
+      parameters: [
+        { name: "power", type: "number", description: "Мощность в процентах (0-100)", required: false, default: 100 }
+      ],
+      handler: turnOnHandler
+    },
+    turnOff: {
+      description: "Выключает вентиляцию (имитация).",
+      parameters: [],
+      handler: turnOffHandler
+    },
+    getStatus: {
+      description: "Получает смоделированный статус вентиляции (активна ли, мощность, обороты).",
+      parameters: [],
+      handler: getStatusHandler
+    }
+  }
 };

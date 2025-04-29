@@ -1,98 +1,59 @@
-// src/modules/lamp/moduleA.js
+// src/modules/lamp/test_lamp_basic.js
+const logger = require('../../utils/logger');
 
-/**
- * Включение лампы moduleA с указанной мощностью
- * @param {Object} device - Устройство из базы данных
- * @param {number} power - Мощность лампы в процентах (0-100)
- * @param {Object} interfaceInfo - Информация об интерфейсе подключения устройства
- */
-const turnOn = async (device, power = 100, interfaceInfo) => {
-  // Логика включения лампы с учетом интерфейса подключения
-  console.log(`[МОДУЛЬ] Лампа ${device.id} включается с мощностью ${power}% через интерфейс ${interfaceInfo.type}.`);
-  
-  // Обработка различных типов интерфейсов
-  switch(interfaceInfo.type) {
-    case 'USB':
-      console.log('[МОДУЛЬ] Используется прямое USB-подключение для управления лампой.');
-      break;
-    case 'COM':
-      console.log(`[МОДУЛЬ] Отправка команды через COM-порт: ${interfaceInfo.config.com_port}.`);
-      // Примерный код для отправки команды через COM порт
-      // const command = `LAMP:ON:${power}`;
-      // sendToComPort(interfaceInfo.config.com_port, command, interfaceInfo.config.baud_rate);
-      break;
-    case 'RS485':
-      console.log(`[МОДУЛЬ] Отправка команды по шине RS-485 на адрес ${interfaceInfo.config.device_address}.`);
-      // Примерный код для отправки команды по RS-485
-      // const modbusCommand = buildModbusCommand(interfaceInfo.config.device_address, 'WRITE_REGISTER', 0x01, power);
-      // sendToRS485(interfaceInfo.global_config.adapter_port, modbusCommand);
-      break;
-    case 'GPIO':
-      console.log(`[МОДУЛЬ] Установка GPIO пина ${interfaceInfo.port} в режим PWM с значением ${power}%.`);
-      break;
-    case 'WiFi':
-      console.log(`[МОДУЛЬ] Отправка HTTP запроса на IP: ${interfaceInfo.config.ip_address}:${interfaceInfo.config.port}/lamp/on?power=${power}.`);
-      break;
-    case 'Other':
-      console.log('[МОДУЛЬ] Используется нестандартный интерфейс для управления лампой.');
-      break;
-    default:
-      console.log(`[МОДУЛЬ] Неизвестный тип интерфейса: ${interfaceInfo.type}.`);
-  }
-  
-  // Если указан порт устройства, используем его
-  if (interfaceInfo.port !== undefined && interfaceInfo.port !== null) {
-    console.log(`[МОДУЛЬ] Используется порт устройства: ${interfaceInfo.port}.`);
-  }
-  
-  // В реальном приложении здесь будет логика взаимодействия с железом
+let lampState = { // Состояние для имитации getStatus
+    is_active: false,
+    power: 0
 };
 
-/**
- * Выключение лампы moduleA
- * @param {Object} device - Устройство из базы данных
- * @param {Object} interfaceInfo - Информация об интерфейсе подключения устройства
- */
-const turnOff = async (device, interfaceInfo) => {
-  // Логика выключения лампы с учетом интерфейса подключения
-  console.log(`[МОДУЛЬ] Лампа ${device.id} выключается через интерфейс ${interfaceInfo.type}.`);
-  
-  // Обработка различных типов интерфейсов
-  switch(interfaceInfo.type) {
-    case 'USB':
-      console.log('[МОДУЛЬ] Используется прямое USB-подключение для выключения лампы.');
-      break;
-    case 'COM':
-      console.log(`[МОДУЛЬ] Отправка команды выключения через COM-порт: ${interfaceInfo.config.com_port}.`);
-      // Примерный код для отправки команды через COM порт
-      // const command = 'LAMP:OFF';
-      // sendToComPort(interfaceInfo.config.com_port, command, interfaceInfo.config.baud_rate);
-      break;
-    case 'RS485':
-      console.log(`[МОДУЛЬ] Отправка команды выключения по шине RS-485 на адрес ${interfaceInfo.config.device_address}.`);
-      break;
-    case 'GPIO':
-      console.log(`[МОДУЛЬ] Установка GPIO пина ${interfaceInfo.port} в низкий уровень.`);
-      break;
-    case 'WiFi':
-      console.log(`[МОДУЛЬ] Отправка HTTP запроса на IP: ${interfaceInfo.config.ip_address}:${interfaceInfo.config.port}/lamp/off.`);
-      break;
-    case 'Other':
-      console.log('[МОДУЛЬ] Используется нестандартный интерфейс для выключения лампы.');
-      break;
-    default:
-      console.log(`[МОДУЛЬ] Неизвестный тип интерфейса: ${interfaceInfo.type}.`);
-  }
-  
-  // Если указан порт устройства, используем его
-  if (interfaceInfo.port !== undefined && interfaceInfo.port !== null) {
-    console.log(`[МОДУЛЬ] Используется порт устройства: ${interfaceInfo.port}.`);
-  }
-  
-  // В реальном приложении здесь будет логика взаимодействия с железом
+// --- Обработчики команд ---
+
+const turnOnHandler = async (device, parameters, interfaceInfo) => {
+  const power = parameters?.power ?? 100;
+  logger.info(`[LAMP_TEST_BASIC] Лампа ${device.id} включается с мощностью ${power}% через интерфейс ${interfaceInfo.type}.`);
+  lampState.is_active = true;
+  lampState.power = power;
+  return { success: true, state: { ...lampState } };
 };
 
+const turnOffHandler = async (device, parameters, interfaceInfo) => {
+  logger.info(`[LAMP_TEST_BASIC] Лампа ${device.id} выключается через интерфейс ${interfaceInfo.type}.`);
+  lampState.is_active = false;
+  lampState.power = 0;
+  return { success: true, state: { ...lampState } };
+};
+
+const getStatusHandler = async (device, parameters, interfaceInfo) => {
+    logger.info(`[LAMP_TEST_BASIC] Запрос статуса для ${device.id}.`);
+    return {
+        is_active: lampState.is_active,
+        power: lampState.power,
+        status: lampState.is_active ? 'On' : 'Off',
+        interface_type: interfaceInfo.type,
+    };
+};
+
+// --- Экспорт метаданных и обработчиков ---
 module.exports = {
-  turnOn,
-  turnOff,
+  description: "Базовый тестовый модуль для лампы. Имитирует включение/выключение с заданной мощностью и получение статуса.",
+
+  commands: {
+    turnOn: {
+      description: "Включает лампу с заданной мощностью (имитация).",
+      parameters: [
+        { name: "power", type: "number", description: "Мощность в процентах (0-100)", required: false, default: 100 }
+      ],
+      handler: turnOnHandler
+    },
+    turnOff: {
+      description: "Выключает лампу (имитация).",
+      parameters: [],
+      handler: turnOffHandler
+    },
+    getStatus: {
+      description: "Получает смоделированный статус лампы (включена/выключена, мощность).",
+      parameters: [],
+      handler: getStatusHandler
+    }
+  }
 };

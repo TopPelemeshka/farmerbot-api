@@ -1,62 +1,71 @@
-// src/modules/camera/moduleA.js
+// src/modules/camera/test_camera_basic.js
+const logger = require('../../utils/logger');
+const path = require('path');
+const fs = require('fs');
+const os = require('os');
 
-/**
- * Получение фото с камеры moduleA
- * @param {Object} device - Устройство из базы данных
- * @param {Object} interfaceInfo - Информация об интерфейсе подключения устройства
- * @returns {Object} Информация о полученном фото
- */
-const getPhoto = async (device, interfaceInfo) => {
-  // Логика получения фото с камеры с учетом интерфейса подключения
-  console.log(`[МОДУЛЬ] Камера ${device.id} снимает фото через интерфейс ${interfaceInfo.type}.`);
-  
-  // Обработка различных типов интерфейсов
-  switch(interfaceInfo.type) {
-    case 'USB':
-      console.log('[МОДУЛЬ] Используется прямое USB-подключение для камеры.');
-      console.log('[МОДУЛЬ] Захват изображения через USB интерфейс камеры.');
-      break;
-    case 'COM':
-      console.log(`[МОДУЛЬ] Отправка команды на COM-порт: ${interfaceInfo.config.com_port}.`);
-      console.log('[МОДУЛЬ] Команда: CAMERA:CAPTURE');
-      break;
-    case 'WiFi':
-      console.log(`[МОДУЛЬ] Получение изображения по HTTP от IP-камеры: ${interfaceInfo.config.ip_address}:${interfaceInfo.config.port}/snapshot.jpg`);
-      break;
-    case 'SPI':
-      console.log(`[МОДУЛЬ] Взаимодействие с камерой через SPI интерфейс, устройство: ${interfaceInfo.config.spi_device}.`);
-      break;
-    case 'I2C':
-      console.log(`[МОДУЛЬ] Взаимодействие с камерой через I2C интерфейс, адрес: ${interfaceInfo.config.i2c_address}.`);
-      break;
-    case 'Other':
-      console.log('[МОДУЛЬ] Используется нестандартный интерфейс для управления камерой.');
-      break;
-    default:
-      console.log(`[МОДУЛЬ] Неизвестный тип интерфейса: ${interfaceInfo.type}.`);
-  }
-  
-  // Если указан порт устройства, используем его
-  if (interfaceInfo.port !== undefined && interfaceInfo.port !== null) {
-    console.log(`[МОДУЛЬ] Используется порт устройства: ${interfaceInfo.port}.`);
-  }
+// --- Обработчики команд ---
 
-  // Имитация получения фото с камеры
-  // В реальном приложении здесь было бы взаимодействие с камерой через соответствующий интерфейс
-  
-  // Симуляция пути к фото или данных о фото
-  const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+const getPhotoHandler = async (device, parameters, interfaceInfo) => {
+  logger.info(`[CAMERA_TEST_BASIC] Камера ${device.id} (тип интерфейса: ${interfaceInfo.type}) имитирует получение фото.`);
+
+  // Имитация создания временного файла (в реальном модуле путь вернет библиотека)
+  const tempDir = path.join(os.tmpdir(), 'farmerbot-test-photos');
+   if (!fs.existsSync(tempDir)) {
+    fs.mkdirSync(tempDir, { recursive: true });
+  }
+  const timestamp = Date.now();
+  const filename = `test_cam_${device.id}_${timestamp}.jpg`;
+  const tempFilePath = path.join(tempDir, filename);
+
+  // Создаем пустой файл для имитации
+  fs.writeFileSync(tempFilePath, ''); // В реальном модуле здесь будет файл от камеры
+
   const photoInfo = {
-    path: `/temp/photos/cam_${device.id}_${timestamp}.jpg`,
-    size: Math.floor(Math.random() * 1000000) + 500000, // Размер файла в байтах, случайное число от 500KB до 1.5MB
-    resolution: '1280x720',
-    format: 'JPEG',
-    timestamp: new Date().toISOString()
+    path: tempFilePath, // Путь к временному файлу, который обработает commandConsumer
+    filename: filename, // commandConsumer сгенерирует новое имя при сохранении
+    size: Math.floor(Math.random() * 1000000) + 500000, // 500KB - 1.5MB
+    resolution: interfaceInfo.config?.resolution || '1280x720',
+    format: 'JPEG', // Формат, в котором модуль вернул фото
+    metadata: { // Дополнительные метаданные от модуля
+        simulated: true,
+        interface_used: interfaceInfo.type,
+        capture_time_ms: Math.random() * 1000 // Время захвата
+    }
   };
-  
+  logger.info(`[CAMERA_TEST_BASIC] Имитация фото создана: ${tempFilePath}`);
   return photoInfo;
 };
 
+const getStatusHandler = async (device, parameters, interfaceInfo) => {
+    logger.info(`[CAMERA_TEST_BASIC] Запрос статуса для ${device.id}.`);
+    // Имитация статуса
+    const isAvailable = Math.random() > 0.05; // 95% шанс, что доступна
+    return {
+        is_available: isAvailable,
+        is_connected: isAvailable, // В тесте считаем, что если доступна, то подключена
+        status: isAvailable ? 'OK' : 'Error: Camera timeout',
+        resolution: interfaceInfo.config?.resolution || '1280x720',
+        supported_resolutions: ["640x480", "1280x720", "1920x1080"], // Пример
+        interface_type: interfaceInfo.type,
+        name: `Test Camera (${interfaceInfo.type})`
+    };
+};
+
+// --- Экспорт метаданных и обработчиков ---
 module.exports = {
-  getPhoto,
+  description: "Базовый тестовый модуль для камеры. Имитирует получение фотографии и статуса.",
+
+  commands: {
+    getPhoto: {
+      description: "Имитирует получение фотографии с камеры.",
+      parameters: [],
+      handler: getPhotoHandler
+    },
+    getStatus: {
+      description: "Получает смоделированный статус камеры (доступность, разрешение).",
+      parameters: [],
+      handler: getStatusHandler
+    }
+  }
 };

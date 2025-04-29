@@ -1,63 +1,44 @@
-// src/modules/sensor/moduleA.js
+// src/modules/sensor/test_sensor_basic.js
+const logger = require('../../utils/logger');
 
-/**
- * Получение данных с сенсора moduleA
- * @param {Object} device - Устройство из базы данных
- * @param {Object} interfaceInfo - Информация об интерфейсе подключения устройства
- * @returns {Object} Данные с сенсора
- */
-const getData = async (device, interfaceInfo) => {
-  // Логика получения данных с сенсора moduleA с учетом интерфейса подключения
-  console.log(`[МОДУЛЬ] Датчик ${device.id} снимает показатели через интерфейс ${interfaceInfo.type}.`);
-  
-  // Обработка различных типов интерфейсов
-  switch(interfaceInfo.type) {
-    case 'USB':
-      console.log('[МОДУЛЬ] Используется прямое USB-подключение.');
-      break;
-    case 'COM':
-      console.log(`[МОДУЛЬ] Используется COM-порт: ${interfaceInfo.config.com_port} со скоростью ${interfaceInfo.config.baud_rate} бод.`);
-      break;
-    case 'RS485':
-      console.log(`[МОДУЛЬ] Используется шина RS-485, адрес устройства: ${interfaceInfo.config.device_address}.`);
-      console.log(`[МОДУЛЬ] Параметры шины RS-485: порт ${interfaceInfo.global_config.adapter_port}, скорость ${interfaceInfo.global_config.baud_rate} бод.`);
-      break;
-    case 'GPIO':
-      console.log(`[МОДУЛЬ] Используется прямое подключение к GPIO, порт: ${interfaceInfo.port}, режим: ${interfaceInfo.config.pin_mode}.`);
-      break;
-    case 'I2C':
-      console.log(`[МОДУЛЬ] Используется шина I2C, адрес устройства: ${interfaceInfo.config.i2c_address}, шина: ${interfaceInfo.config.i2c_bus}.`);
-      break;
-    case 'Bluetooth':
-      console.log(`[МОДУЛЬ] Используется Bluetooth, MAC-адрес: ${interfaceInfo.config.mac_address}.`);
-      break;
-    case 'WiFi':
-      console.log(`[МОДУЛЬ] Используется WiFi, IP: ${interfaceInfo.config.ip_address}, порт: ${interfaceInfo.config.port}.`);
-      break;
-    case 'Other':
-      console.log('[МОДУЛЬ] Используется нестандартный интерфейс, применена пользовательская конфигурация.');
-      break;
-    default:
-      console.log(`[МОДУЛЬ] Неизвестный тип интерфейса: ${interfaceInfo.type}.`);
-  }
-  
-  // Если указан порт устройства, используем его
-  if (interfaceInfo.port !== undefined && interfaceInfo.port !== null) {
-    console.log(`[МОДУЛЬ] Используется порт устройства: ${interfaceInfo.port}.`);
-  }
-  
-  // Имитация получения данных с сенсора (в реальном приложении здесь будет логика взаимодействия с железом)
-  // В зависимости от типа интерфейса, могут быть разные способы коммуникации с устройством
-  
-  // Возвращаем данные сенсора (в данном случае фиктивные)
+// --- Обработчики команд ---
+
+const getDataHandler = async (device, parameters, interfaceInfo) => {
+  logger.info(`[SENSOR_TEST_BASIC] Датчик ${device.id} снимает показатели через интерфейс ${interfaceInfo.type}.`);
+  // Имитация получения данных
   return {
-    temperature: 22.5, // Температура в градусах Цельсия
-    humidity: 55,      // Влажность в процентах
-    co2: 400,          // Концентрация CO₂ в ppm
-    // Добавьте другие параметры, если сенсор их измеряет
+    temperature: parseFloat((Math.random() * 10 + 20).toFixed(1)), // 20.0 - 30.0
+    humidity: parseFloat((Math.random() * 20 + 50).toFixed(1)),    // 50.0 - 70.0
+    co2: Math.floor(Math.random() * 200 + 350),                   // 350 - 550 ppm
   };
 };
 
+const getStatusHandler = async (device, parameters, interfaceInfo) => {
+    logger.info(`[SENSOR_TEST_BASIC] Запрос статуса для ${device.id}.`);
+    // Имитация статуса
+    const isAvailable = Math.random() > 0.1; // 90% шанс, что доступен
+    return {
+        is_available: isAvailable,
+        last_reading_time: isAvailable ? new Date(Date.now() - Math.random() * 60000).toISOString() : null, // Последнее чтение в пределах минуты
+        interface_type: interfaceInfo.type,
+        status: isAvailable ? 'OK' : 'Error: Not responding'
+    };
+};
+
+// --- Экспорт метаданных и обработчиков ---
 module.exports = {
-  getData,
+  description: "Базовый тестовый модуль для сенсора. Имитирует получение данных температуры, влажности и CO2, а также статуса.",
+
+  commands: {
+    getData: {
+      description: "Получает смоделированные данные с сенсора (температура, влажность, CO2).",
+      parameters: [], // Нет параметров
+      handler: getDataHandler
+    },
+    getStatus: {
+        description: "Получает смоделированный статус сенсора (доступность, время последнего чтения).",
+        parameters: [],
+        handler: getStatusHandler
+    }
+  }
 };

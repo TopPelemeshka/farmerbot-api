@@ -1,7 +1,7 @@
 {
-  "name": "farm-bot-api",
+  "name": "farmerbot-api",
   "version": "1.0.0",
-  "description": "API для фермер-бота с использованием Express.js, RabbitMQ и PostgreSQL",
+  "description": "RESTful API для управления умным тепличным комплексом",
   "main": "src/app.js",
   "scripts": {
     "start": "concurrently \"npm run start:app\" \"npm run start:worker\"",
@@ -10,11 +10,8 @@
     "worker": "node src/worker.js",
     "create-keys": "node scripts/createApiKeys.js",
     "clear-db": "node scripts/clearDatabase.js",
-    "migrate-interfaces": "node scripts/migrateInterfaces.js",
-    "add-status-data": "node scripts/addStatusDataColumn.js",
-    "create-photos-table": "node scripts/createPhotosTable.js",
     "dev": "concurrently \"npm run start\" \"npm run worker\"",
-    "test": "mocha --timeout 10000 --exit \"test/**/*.test.js\""
+    "test": "cross-env NODE_ENV=test mocha --timeout 10000 --exit \"test/**/*.test.js\""
   },
   "keywords": [],
   "author": "Politahin_PMI-13",

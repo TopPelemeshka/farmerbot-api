@@ -4,22 +4,22 @@ info:
   version: 1.0.0
   description: |
     # API для управления умной теплицей
-    
-    Данное API предоставляет возможности для управления устройствами умной теплицы: датчиками, камерами, системами полива, 
-    вентиляцией, освещением и манипуляторами. Позволяет настраивать расписания для автоматизации работы теплицы, собирать статистику 
+
+    Данное API предоставляет возможности для управления устройствами умной теплицы: датчиками, камерами, системами полива,
+    вентиляцией, освещением и манипуляторами. Позволяет настраивать расписания для автоматизации работы теплицы, собирать статистику
     с датчиков и получать фотоснимки с камер наблюдения.
 
     ## Авторизация и права доступа
     Все запросы требуют заголовок `x-api-key` с действительным API-ключом. Роли доступа:
-    
-    - **admin**: Полный доступ ко всему API, включая управление API-ключами 
+
+    - **admin**: Полный доступ ко всему API, включая управление API-ключами
     - **management**: Создание и редактирование устройств, отправка команд, но без доступа к управлению API-ключами
     - **read_only**: Только чтение данных (только GET-запросы)
-    
+
     Если роль ключа не подходит для запрашиваемого действия, будет возвращен ответ `403 Forbidden`.
-    
+
     ## Основные группы маршрутов
-    
+
     - `/api/devices` - Управление устройствами (датчики, камеры, лампы и т.д.)
     - `/api/photos` - Управление фотографиями с камер наблюдения
     - `/api/statistics` - Получение статистики с датчиков
@@ -35,9 +35,9 @@ paths:
     get:
       summary: Получить информацию о состоянии хранилища фотографий
       description: |
-        Возвращает подробную статистику хранилища фотографий, включая общее количество фотографий, 
+        Возвращает подробную статистику хранилища фотографий, включая общее количество фотографий,
         занимаемое место, свободное место на диске, настройки хранения и другие метрики.
-        
+
         Эта информация полезна для мониторинга использования дискового пространства и планирования очистки.
       security:
         - ApiKeyAuth: []
@@ -110,7 +110,7 @@ paths:
     get:
       summary: Получить настройки хранилища фотографий
       description: |
-        Возвращает текущие настройки хранилища фотографий, включая путь хранения, 
+        Возвращает текущие настройки хранилища фотографий, включая путь хранения,
         пороги для автоматической очистки и стратегию очистки.
       security:
         - ApiKeyAuth: []
@@ -151,9 +151,9 @@ paths:
     put:
       summary: Обновить настройки хранилища фотографий
       description: |
-        Обновляет настройки хранилища фотографий. Позволяет изменить параметры автоматической очистки, 
+        Обновляет настройки хранилища фотографий. Позволяет изменить параметры автоматической очистки,
         пороги свободного места и другие опции. Обновленные настройки сохраняются в конфигурационный файл.
-        
+
         Необходима роль `admin`.
       security:
         - ApiKeyAuth: []
@@ -228,11 +228,11 @@ paths:
     post:
       summary: Запустить ручную очистку хранилища фотографий
       description: |
-        Выполняет ручную очистку хранилища фотографий по заданным параметрам. 
+        Выполняет ручную очистку хранилища фотографий по заданным параметрам.
         По умолчанию удаляет старые фотографии в соответствии с настройками хранилища.
-        
+
         Можно указать целевое свободное место (targetSpaceMB) и количество фотографий для удаления за один цикл (batchSize).
-        
+
         Доступно только для ролей `admin` и `management`.
       security:
         - ApiKeyAuth: []
@@ -292,7 +292,7 @@ paths:
         Выполняет проверку свободного места на диске и возвращает текущее состояние,
         включая статус (ok, warning, critical), свободное и занятое место, а также указание,
         будет ли запущена автоматическая очистка.
-        
+
         Эту команду можно использовать для мониторинга дискового пространства перед выполнением
         операций, требующих большого объема данных.
       security:
@@ -348,9 +348,9 @@ paths:
       summary: Получить список доступных USB веб-камер
       description: |
         Возвращает список USB веб-камер, подключенных к системе, включая их статус, поддерживаемые
-        разрешения и форматы. Если камера уже зарегистрирована в системе как устройство, 
+        разрешения и форматы. Если камера уже зарегистрирована в системе как устройство,
         возвращается дополнительная информация о соответствующем устройстве.
-        
+
         Эту информацию можно использовать для добавления новых камер в систему.
       security:
         - ApiKeyAuth: []
@@ -481,7 +481,7 @@ paths:
                       format: "JPEG"
                       quality: 90
                       delay: 5
-                api_version: "1.2"
+                api_version: "1.3" # Версия увеличена
                 timestamp: "2024-04-25T14:28:33Z"
         '401':
           description: Недействительный или отсутствующий API-ключ
@@ -500,7 +500,7 @@ paths:
       description: |
         Возвращает список фотографий с поддержкой пагинации, фильтрации по устройству и диапазону дат,
         а также различными вариантами сортировки.
-        
+
         Каждая фотография в списке содержит метаданные и ссылки на полную версию, миниатюру
         и изображение среднего размера.
       security:
@@ -770,7 +770,7 @@ paths:
           content:
             application/json:
               example:
-                message: "Фотография не найдена." 
+                message: "Фотография не найдена."
         '401':
           description: Недействительный или отсутствующий API-ключ
         '403':
@@ -856,7 +856,7 @@ paths:
       description: |
         Обновляет описание фотографии. Позволяет добавить или изменить текстовое описание
         для конкретной фотографии.
-        
+
         Доступно только для ролей `admin` и `management`.
       security:
         - ApiKeyAuth: []
@@ -937,7 +937,7 @@ paths:
       description: |
         Возвращает список фотографий, полученных с конкретной камеры, с поддержкой пагинации
         и различными вариантами сортировки.
-        
+
         В случае успеха возвращает информацию об устройстве (камере) и список фотографий.
       security:
         - ApiKeyAuth: []
@@ -1054,10 +1054,10 @@ paths:
       summary: Получить все устройства
       description: |
         Возвращает полный список всех зарегистрированных устройств в системе.
-        
+
         Для каждого устройства включается основная информация (ID, тип, название, местоположение),
         а также технические параметры (порт, интерфейс, модуль, производительность и т.д.).
-        
+
         Доступно для всех аутентифицированных ролей.
       security:
         - ApiKeyAuth: []
@@ -1107,6 +1107,20 @@ paths:
                   performance: null
                   createdAt: "2024-04-15T09:45:00Z"
                   updatedAt: "2024-04-15T09:45:00Z"
+                - id: "550e8400-e29b-41d4-a716-446655440006"
+                  type: "other"
+                  name: "Распылитель химикатов"
+                  location: "Секция Б"
+                  module: "chemical_sprayer_v1"
+                  is_active: true
+                  port: null
+                  interface_type: "GPIO"
+                  interface_config:
+                    gpio_pin: 20
+                    pin_mode: "output"
+                  performance: null
+                  createdAt: "2024-04-20T10:00:00Z"
+                  updatedAt: "2024-04-20T10:00:00Z"
         '401':
           description: Недействительный или отсутствующий API-ключ
         '403':
@@ -1115,12 +1129,12 @@ paths:
       summary: Создать новое устройство
       description: |
         Создает новое устройство в системе. Требуется указать тип устройства, название, местоположение и используемый модуль.
-        
+
         В зависимости от типа устройства могут потребоваться дополнительные параметры,
         например, для систем освещения, вентиляции или полива необходимо указать производительность.
-        
+
         Для каждого типа интерфейса (USB, COM, GPIO и т.д.) требуется соответствующая конфигурация.
-        
+
         Доступно только для ролей `admin` и `management`.
       security:
         - ApiKeyAuth: []
@@ -1167,12 +1181,23 @@ paths:
                   type: "lamp"
                   name: "Лампа 1"
                   location: "Теплица №1, верхний ярус"
-                  module: "moduleA"
+                  module: "test_lamp_basic" # Изменено на существующий тестовый модуль
                   performance: 100
                   interface_type: "GPIO"
-                  port: 18
                   interface_config:
+                    gpio_pin: 18
                     pin_mode: "pwm"
+              other:
+                summary: Добавление устройства типа "other"
+                value:
+                  type: "other"
+                  name: "Распылитель химикатов"
+                  location: "Секция Б"
+                  module: "chemical_sprayer_v1"
+                  interface_type: "GPIO"
+                  interface_config:
+                      gpio_pin: 20
+                      pin_mode: "output"
       responses:
         '201':
           description: Устройство успешно создано
@@ -1227,7 +1252,7 @@ paths:
       summary: Удалить устройство
       description: |
         Удаляет устройство из системы вместе со всеми связанными расписаниями.
-        
+
         Доступно только для ролей `admin` и `management`.
       security:
         - ApiKeyAuth: []
@@ -1270,12 +1295,13 @@ paths:
       summary: Получение последнего статуса устройства
       description: |
         Возвращает последний известный статус указанного устройства.
-        
+
         В зависимости от типа устройства статус может содержать различную информацию:
         - Для датчиков: текущие показания температуры, влажности и т.д.
         - Для камер: информация о доступности, разрешении, статусе подключения
         - Для ламп/вентиляции/полива: текущий режим работы (включено/выключено), мощность и другие параметры
-        
+        - Для `other`: зависит от реализации команды `getStatus` в модуле.
+
         Если статус устройства ранее не был получен (не выполнялась команда getStatus),
         будет возвращена ошибка 404.
       security:
@@ -1311,10 +1337,11 @@ paths:
                     format: date-time
                   status:
                     type: object
-                    description: Данные о статусе устройства (зависит от типа устройства)
+                    description: Данные о статусе устройства (зависит от типа устройства и реализации модуля)
                   operation_type:
                     type: string
-                    enum: [irrigation, ventilation, lamps, sensor, camera, manipulator]
+                    # Обновленный enum
+                    enum: [irrigation, ventilation, lamps, sensor, camera, manipulator, other]
               examples:
                 sensor:
                   summary: Статус датчика
@@ -1352,6 +1379,19 @@ paths:
                       is_active: true
                       power: 75
                     operation_type: "lamps"
+                other_sprayer:
+                  summary: Статус распылителя (тип 'other')
+                  value:
+                    device_id: "550e8400-e29b-41d4-a716-446655440006"
+                    device_name: "Распылитель химикатов"
+                    device_type: "other"
+                    timestamp: "2024-04-25T14:18:00Z"
+                    status:
+                       is_spraying: false
+                       chemical_level_percent: 85
+                       interface_type: "GPIO"
+                       last_check: "2024-04-25T14:18:00Z"
+                    operation_type: "other" # Тип операции для 'other'
         '404':
           description: Устройство не найдено или статус устройства не найден
           content:
@@ -1381,7 +1421,7 @@ paths:
       description: |
         Возвращает историю операций для указанного устройства с поддержкой пагинации
         и фильтрации по типу операции.
-        
+
         История операций включает данные о выполненных командах, их статусе,
         параметрах и времени выполнения. Также может включать полученные данные
         с устройства (статус) в результате выполнения команд.
@@ -1416,7 +1456,8 @@ paths:
           name: operation_type
           schema:
             type: string
-            enum: [irrigation, ventilation, lamps, sensor, camera, manipulator]
+            # Обновленный enum
+            enum: [irrigation, ventilation, lamps, sensor, camera, manipulator, other]
           description: Фильтр по типу операции
         - in: query
           name: with_status
@@ -1451,25 +1492,7 @@ paths:
                   operations:
                     type: array
                     items:
-                      type: object
-                      properties:
-                        id:
-                          type: string
-                          format: uuid
-                        device_id:
-                          type: string
-                          format: uuid
-                        operation_type:
-                          type: string
-                        parameters:
-                          type: object
-                        status_data:
-                          type: object
-                        success:
-                          type: boolean
-                        timestamp:
-                          type: string
-                          format: date-time
+                      $ref: '#/components/schemas/OperationHistory' # Ссылка на схему OperationHistory
               example:
                 device:
                   id: "550e8400-e29b-41d4-a716-446655440003"
@@ -1482,6 +1505,7 @@ paths:
                   - id: "650e8400-e29b-41d4-a716-446655440001"
                     device_id: "550e8400-e29b-41d4-a716-446655440003"
                     operation_type: "sensor"
+                    command_id: "750e8400-e29b-41d4-a716-446655440001"
                     parameters: {}
                     status_data:
                       temperature: 24.5
@@ -1491,12 +1515,25 @@ paths:
                   - id: "650e8400-e29b-41d4-a716-446655440002"
                     device_id: "550e8400-e29b-41d4-a716-446655440003"
                     operation_type: "sensor"
+                    command_id: "750e8400-e29b-41d4-a716-446655440003"
                     parameters: {}
                     status_data:
                       temperature: 24.3
                       humidity: 67.8
                     success: true
                     timestamp: "2024-04-25T14:15:00Z"
+                  - id: "650e8400-e29b-41d4-a716-446655440010"
+                    device_id: "550e8400-e29b-41d4-a716-446655440006"
+                    operation_type: "other"
+                    command_id: "750e8400-e29b-41d4-a716-446655440015"
+                    parameters: {"duration": 15, "chemical_type": "fungicide"}
+                    status_data:
+                      success: true
+                      message: "Распыление fungicide завершено за 15 секунд."
+                      endTime: "2024-04-25T14:10:15Z"
+                    success: true
+                    timestamp: "2024-04-25T14:10:00Z"
+
         '404':
           description: Устройство не найдено
           content:
@@ -1513,7 +1550,7 @@ paths:
       summary: Получить список доступных и занятых портов
       description: |
         Возвращает списки доступных и занятых портов для различных типов интерфейсов.
-        
+
         Это полезно при создании нового устройства, чтобы узнать, какие порты и интерфейсы
         доступны в системе, а какие уже заняты существующими устройствами.
       security:
@@ -1583,10 +1620,10 @@ paths:
       summary: Активировать устройство
       description: |
         Активирует устройство, делая его доступным для команд и включения в расписания.
-        
+
         Устройства, созданные в системе, по умолчанию находятся в неактивном состоянии.
         Их необходимо активировать, чтобы начать использование.
-        
+
         Доступно только для ролей `admin` и `management`.
       security:
         - ApiKeyAuth: []
@@ -1646,9 +1683,9 @@ paths:
       summary: Деактивировать устройство
       description: |
         Деактивирует устройство, делая его недоступным для команд и отключая его из работы в расписаниях.
-        
+
         Устройство останется в системе, но не будет выполнять команды или участвовать в автоматизации.
-        
+
         Доступно только для ролей `admin` и `management`.
       security:
         - ApiKeyAuth: []
@@ -1706,37 +1743,21 @@ paths:
   /api/devices/{id}/commands:
     post:
       summary: Отправить команду устройству
+      # --- Обновленное описание ---
       description: |
         Отправляет команду указанному устройству. Доступные команды зависят от типа устройства:
-        
-        **Датчики (sensor)**:
-        - `getData` - получить текущие данные с датчика
-        - `getStatus` - получить статус датчика
-        
-        **Камеры (camera)**:
-        - `getPhoto` - сделать снимок
-        - `getStatus` - получить статус камеры
-        
-        **Лампы (lamp)**:
-        - `turnOn` - включить (можно указать мощность в процентах)
-        - `turnOff` - выключить
-        - `getStatus` - получить статус
-        
-        **Полив (irrigation)**:
-        - `turnOn` - включить
-        - `turnOff` - выключить
-        - `waterVolume` - полить указанным объемом воды
-        - `getStatus` - получить статус
-        
-        **Вентиляция (ventilation)**:
-        - `turnOn` - включить (можно указать мощность в процентах)
-        - `turnOff` - выключить
-        - `getStatus` - получить статус
-        
-        **Манипуляторы (manipulator)**:
-        - `getStatus` - получить статус
-        
+
+        **Стандартные типы (sensor, camera, lamp, irrigation, ventilation, manipulator):**
+        - `getData`, `getPhoto`, `turnOn`, `turnOff`, `waterVolume`, `getStatus` и т.д. (см. описание для каждого типа или запросите /available-commands).
+          Валидация команды происходит по списку, определенному для типа устройства.
+
+        **Тип `other`:**
+        - Для устройств типа `other` поле `command_type` может содержать **любое имя функции**, экспортируемой соответствующим модулем из директории `src/modules/other/`.
+        - Валидация по стандартному списку команд **не производится**. Если модуль не экспортирует функцию с указанным именем, будет возвращена ошибка.
+        - Список доступных команд можно получить через `GET /api/devices/{id}/available-commands`.
+
         Доступно только для ролей `admin` и `management`.
+      # --- Конец обновления ---
       security:
         - ApiKeyAuth: []
       tags:
@@ -1779,6 +1800,13 @@ paths:
                   command_type: "waterVolume"
                   parameters:
                     volume: 500
+              custom_other:
+                summary: Вызов кастомной команды для устройства 'other'
+                value:
+                  command_type: "startSpraying" # Имя функции в модуле chemical_sprayer_v1
+                  parameters:
+                    duration: 15
+                    chemical_type: "fungicide"
       responses:
         '200':
           description: Команда успешно отправлена
@@ -1816,10 +1844,10 @@ paths:
           content:
             application/json:
               examples:
-                invalid_command:
-                  summary: Недопустимая команда для типа устройства
+                invalid_command_standard:
+                  summary: Недопустимая команда для стандартного типа устройства
                   value:
-                    message: 'Команда "turnOn" недопустима для устройства типа "sensor".'
+                     message: 'Команда "turnOn" не найдена или не является функцией в модуле sensor/test_sensor_basic.' # Пример ошибки из consumer
                 missing_command:
                   summary: Отсутствует тип команды
                   value:
@@ -1838,21 +1866,85 @@ paths:
         '403':
           description: Недостаточно прав для данного действия
 
+  # --- Новый маршрут: Получение доступных команд ---
+  /api/devices/{id}/available-commands:
+    get:
+      summary: Получить список доступных команд для устройства
+      description: |
+        Возвращает список команд, которые можно отправить конкретному устройству,
+        включая их описание и ожидаемые параметры.
+      security:
+        - ApiKeyAuth: []
+      tags:
+        - Устройства
+        - Команды
+      parameters:
+        - in: path
+          name: id
+          schema:
+            type: string
+            format: uuid
+          required: true
+          description: ID устройства
+      responses:
+        '200':
+          description: Список доступных команд успешно получен
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Карта доступных команд. Ключ - имя команды, значение - определение команды.
+                additionalProperties:
+                  $ref: '#/components/schemas/CommandDefinition'
+              example:
+                turnOn:
+                  description: "Включает лампу с заданной мощностью."
+                  parameters:
+                    - name: "power"
+                      type: "number"
+                      description: "Мощность в процентах (0-100)"
+                      required: false
+                      default: 100
+                turnOff:
+                  description: "Выключает лампу."
+                  parameters: []
+                getStatus:
+                   description: "Получает текущий статус лампы (включена/выключена, мощность)."
+                   parameters: []
+        '404':
+          description: Устройство или модуль/команды для него не найдены
+          content:
+            application/json:
+              examples:
+                  device_not_found:
+                      summary: Устройство не найдено
+                      value:
+                          message: "Устройство не найдено."
+                  module_not_found:
+                      summary: Модуль не найден
+                      value:
+                          message: "Команды для модуля test_lamp_basic не найдены." # Пример
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав для данного действия
+  # --- Конец нового маршрута ---
+
   /api/devices/{id}/schedules:
     post:
       summary: Создать расписание для устройства
       description: |
         Создает новое расписание для автоматизации работы устройства. Доступны следующие типы расписаний:
-        
-        **interval** - выполнение команды через равные промежутки времени
+
+        **interval** - выполнение команды через равные промежутки времени (не рекомендуется, используйте другие типы)
         **sensor_periodic** - периодический опрос датчика (специально для сенсоров, интервал в секундах)
         **range** - работа устройства в заданные временные интервалы
         **custom_times** - работа устройства в конкретное время
         **periodic** - периодическая работа устройства (например, полив каждые N минут)
-        
+
         Для различных типов расписаний требуются разные параметры. Посмотрите примеры
         для каждого типа устройства и расписания.
-        
+
         Доступно только для ролей `admin` и `management`.
       security:
         - ApiKeyAuth: []
@@ -1892,7 +1984,7 @@ paths:
                 summary: Расписание для периодического полива
                 value:
                   schedule_type: "periodic"
-                  interval: 720
+                  interval: 720 # интервал в минутах
                   volume: 500
               irrigation_custom:
                 summary: Расписание для полива в заданное время
@@ -1980,7 +2072,7 @@ paths:
       summary: Получить расписания устройства
       description: |
         Возвращает список всех расписаний для указанного устройства.
-        
+
         Расписания содержат информацию о типе (interval, range, custom_times и т.д.),
         а также параметры расписания в зависимости от типа.
       security:
@@ -2031,9 +2123,9 @@ paths:
       summary: Удалить расписание
       description: |
         Удаляет указанное расписание устройства.
-        
+
         Для удаления расписания необходимо указать и ID устройства, и ID расписания.
-        
+
         Доступно только для ролей `admin` и `management`.
       security:
         - ApiKeyAuth: []
@@ -2092,12 +2184,14 @@ paths:
 
   /api/devices/modules:
     get:
-      summary: Получить список доступных модулей для каждого типа устройства
+      summary: Получить список доступных модулей для каждого типа устройства (только имена)
       description: |
-        Возвращает список всех доступных программных модулей для каждого типа устройств.
-        Эту информацию необходимо использовать при создании новых устройств, чтобы указать
+        Возвращает список всех доступных программных модулей **только по именам** для каждого типа устройств.
+        Эту информацию можно использовать при создании новых устройств, чтобы указать
         правильный модуль для конкретного типа устройства.
-        
+
+        **Для получения полных определений модулей и их команд используйте `GET /api/devices/modules/definitions`.**
+
         Модули представляют собой программные компоненты, которые определяют, как система
         взаимодействует с физическими устройствами через различные интерфейсы.
       security:
@@ -2106,7 +2200,7 @@ paths:
         - Устройства
       responses:
         '200':
-          description: Список доступных модулей успешно получен
+          description: Список имен доступных модулей успешно получен
           content:
             application/json:
               schema:
@@ -2116,31 +2210,112 @@ paths:
                   items:
                     type: string
               example:
-                sensor: ["moduleA", "moduleB", "arduino_dht"]
-                camera: ["moduleA", "raspberryPiCamera", "usbWebcam"]
-                lamp: ["moduleA"]
-                irrigation: ["moduleA"]
-                ventilation: ["moduleA", "01_vent_arduino_RS485"]
-                manipulator: ["moduleA"]
+                sensor: ["test_sensor_basic", "test_sensor_soil", "arduino_dht"]
+                camera: ["test_camera_basic", "raspberryPiCamera", "usbWebcam"]
+                lamp: ["test_lamp_basic"]
+                irrigation: ["test_irrigation_basic", "irrigation_arduino_RS485"]
+                ventilation: ["test_ventilation_basic", "vent_arduino_RS485"]
+                manipulator: ["test_manipulator_basic"]
+                other: ["chemical_sprayer_v1"]
         '401':
           description: Недействительный или отсутствующий API-ключ
         '403':
           description: Недостаточно прав для данного действия
-          
+
+  # --- Новый маршрут: Определения модулей ---
+  /api/devices/modules/definitions:
+    get:
+      summary: Получить определения всех модулей и их команд
+      description: |
+        Возвращает подробную информацию о всех доступных модулях для каждого типа устройств.
+        Для каждого модуля указывается его описание и список поддерживаемых команд
+        с их описаниями и параметрами.
+      security:
+        - ApiKeyAuth: []
+      tags:
+        - Устройства
+      responses:
+        '200':
+          description: Определения модулей успешно получены
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Карта типов устройств
+                additionalProperties:
+                  type: object
+                  description: Карта модулей для данного типа устройства
+                  additionalProperties:
+                    type: object
+                    properties:
+                      description:
+                        type: string
+                        description: Описание модуля
+                      commands:
+                        type: object
+                        description: Карта доступных команд
+                        additionalProperties:
+                          $ref: '#/components/schemas/CommandDefinition'
+              example:
+                sensor:
+                  test_sensor_basic:
+                    description: "Базовый тестовый модуль для сенсора. Имитирует получение данных температуры, влажности и CO2, а также статуса."
+                    commands:
+                      getData:
+                        description: "Получает смоделированные данные с сенсора (температура, влажность, CO2)."
+                        parameters: []
+                      getStatus:
+                        description: "Получает смоделированный статус сенсора (доступность, время последнего чтения)."
+                        parameters: []
+                  arduino_dht:
+                     description: "Модуль для работы с датчиком DHT (DHT11, DHT22), подключенным к Arduino по USB/COM-порту. Arduino должен отправлять JSON вида {'temperature': 25.5, 'humidity': 60.2} в ответ на команду 'GET_DATA\\n'."
+                     commands:
+                       getData:
+                         description: "Получает данные температуры и влажности с датчика DHT через Arduino."
+                         parameters: []
+                       getStatus:
+                         description: "Проверяет доступность Arduino и датчика DHT, отправляя тестовый запрос данных."
+                         parameters: []
+                other:
+                  chemical_sprayer_v1:
+                    description: "Модуль управления химическим распылителем v1. Поддерживает запуск распыления на заданное время и получение статуса."
+                    commands:
+                      startSpraying:
+                        description: "Запускает распыление химиката на указанное время."
+                        parameters:
+                          - name: "duration"
+                            type: "number"
+                            description: "Длительность распыления в секундах"
+                            required: false
+                            default: 10
+                          - name: "chemical_type"
+                            type: "string"
+                            description: "Тип распыляемого химиката (для логирования)"
+                            required: false
+                            default: "default"
+                      getStatus:
+                        description: "Получает текущий статус распылителя (распыляет ли, уровень химиката)."
+                        parameters: []
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав для данного действия
+  # --- Конец нового маршрута ---
+
   /api/devices/interfaces:
     get:
       summary: Получить список доступных интерфейсов подключения устройств
       description: |
         Возвращает список всех поддерживаемых интерфейсов подключения устройств
         с их описаниями и параметрами конфигурации.
-        
+
         Эту информацию необходимо использовать при создании новых устройств,
         чтобы указать правильные параметры для выбранного типа интерфейса.
-        
+
         Для каждого интерфейса указывается:
         - Описание
-        - Необходимость указания порта
-        - Список полей конфигурации с их типами, описаниями и значениями по умолчанию
+        - Необходимость указания порта (`hasPort: true` означает, что поле `port` в устройстве **может** использоваться этим интерфейсом, например, для указания номера пина GPIO)
+        - Список полей конфигурации (`configFields`) с их типами, описаниями и значениями по умолчанию
       security:
         - ApiKeyAuth: []
       tags:
@@ -2177,18 +2352,39 @@ paths:
                           options:
                             type: array
                             description: Возможные значения для выбора
+                          min:
+                             type: number
+                             description: Минимальное значение (для чисел)
+                          max:
+                             type: number
+                             description: Максимальное значение (для чисел)
+                          comment:
+                             type: string
+                             description: Дополнительный комментарий
               example:
                 USB:
-                  description: "Подключение устройства напрямую через USB-порт"
-                  hasPort: false
-                  configFields: []
+                  description: "Прямое подключение устройства через USB-порт"
+                  hasPort: false # Порт устройства не используется для USB напрямую
+                  configFields:
+                    - name: "vendor_id"
+                      type: "string"
+                      description: "Идентификатор производителя (VID)"
+                      required: false
+                      comment: "Например, '0x1234' или '1234'"
+                    - name: "product_id"
+                      type: "string"
+                      description: "Идентификатор продукта (PID)"
+                      required: false
+                      comment: "Например, '0xABCD' или 'ABCD'"
+                    # ... другие поля из USB.json ...
+                  globalConfig: { } # Глобальные настройки сюда не включаем
                 COM:
                   description: "Подключение устройства через COM-порт (например, Arduino)"
-                  hasPort: true
+                  hasPort: true # Порт устройства может использоваться (но не обязательно)
                   configFields:
                     - name: "com_port"
                       type: "string"
-                      description: "Номер COM-порта, к которому подключено устройство (например, COM3, /dev/ttyUSB0)"
+                      description: "Номер COM-порта (например, COM3, /dev/ttyUSB0)"
                       required: true
                     - name: "baud_rate"
                       type: "number"
@@ -2196,16 +2392,74 @@ paths:
                       required: true
                       default: 9600
                       options: [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200]
+                    - name: "data_bits"
+                      type: "number"
+                      description: "Биты данных"
+                      required: false
+                      default: 8
+                      options: [5, 6, 7, 8]
+                    - name: "parity"
+                      type: "string"
+                      description: "Контроль четности"
+                      required: false
+                      default: "none"
+                      options: ["none", "even", "odd", "mark", "space"]
+                    - name: "stop_bits"
+                      type: "number"
+                      description: "Стоповые биты"
+                      required: false
+                      default: 1
+                      options: [1, 1.5, 2]
+                    - name: "timeout"
+                      type: "number"
+                      description: "Таймаут чтения (мс)"
+                      required: false
+                      default: 1000
+                      min: 100
+                      max: 30000
                 GPIO:
-                  description: "Прямое подключение к GPIO-пинам Raspberry Pi"
-                  hasPort: true
+                  description: "Прямое подключение к GPIO-пинам (в основном для Raspberry Pi)"
+                  hasPort: false # Поле port не используется, номер пина задается в configFields
                   configFields:
+                    - name: "gpio_pin"
+                      type: "number"
+                      description: "Номер GPIO пина (BCM нумерация)"
+                      required: true
+                      min: 2
+                      max: 27
                     - name: "pin_mode"
                       type: "string"
-                      description: "Режим работы GPIO пина"
+                      description: "Режим работы пина (in/input, out/output, pwm)"
                       required: true
-                      default: "output"
-                      options: ["input", "output", "pwm"]
+                      default: "out"
+                      options: ["in", "out", "pwm", "input", "output"]
+                      comment: "in/input - вход, out/output - выход, pwm - ШИМ"
+                    - name: "pull_mode"
+                      type: "string"
+                      description: "Режим подтяжки для входа (none, up, down)"
+                      required: false
+                      default: "none"
+                      options: ["none", "up", "down"]
+                      comment: "Применяется только для режима 'in'"
+                    - name: "invert_logic"
+                      type: "boolean"
+                      description: "Инвертированная логика (true = 1=LOW, 0=HIGH)"
+                      required: false
+                      default: false
+                    - name: "pwm_frequency"
+                      type: "number"
+                      description: "Частота ШИМ (Гц), если pin_mode='pwm'"
+                      required: false
+                      default: 1000
+                      min: 50
+                      max: 50000
+                    - name: "debounce_time"
+                      type: "number"
+                      description: "Время дребезга для входа (мс)"
+                      required: false
+                      default: 10
+                      min: 0
+                      max: 1000
         '401':
           description: Недействительный или отсутствующий API-ключ
         '403':
@@ -2217,9 +2471,9 @@ paths:
       description: |
         Позволяет получить агрегированную статистику по выбранному типу данных от датчиков
         за указанный период времени, сгруппированную по интервалам (минуты, часы, дни).
-        
+
         Этот маршрут полезен для создания графиков и отчетов о состоянии теплицы за определенный период.
-        
+
         По умолчанию возвращаются данные со всех активных датчиков соответствующего типа.
       security:
         - ApiKeyAuth: []
@@ -2309,7 +2563,7 @@ paths:
       summary: Получить информацию о текущем ключе
       description: |
         Возвращает информацию о текущем API-ключе, включая его значение и роль.
-        
+
         Этот маршрут позволяет клиентским приложениям проверить валидность ключа
         и определить доступные права доступа для данного ключа.
       security:
@@ -2350,7 +2604,7 @@ paths:
       summary: Получить список всех ключей
       description: |
         Возвращает список всех зарегистрированных API-ключей в системе.
-        
+
         Доступно только для роли `admin`.
       security:
         - ApiKeyAuth: []
@@ -2387,7 +2641,7 @@ paths:
       summary: Создать новый ключ
       description: |
         Создает новый API-ключ с указанной ролью и описанием.
-        
+
         Доступно только для роли `admin`.
       security:
         - ApiKeyAuth: []
@@ -2444,7 +2698,7 @@ paths:
       summary: Изменить роль существующего ключа
       description: |
         Изменяет роль существующего API-ключа.
-        
+
         Доступно только для роли `admin`.
       security:
         - ApiKeyAuth: []
@@ -2504,7 +2758,7 @@ paths:
       summary: Удалить существующий ключ
       description: |
         Удаляет существующий API-ключ из системы.
-        
+
         Доступно только для роли `admin`.
       security:
         - ApiKeyAuth: []
@@ -2814,14 +3068,15 @@ components:
           description: Местоположение устройства
         type:
           type: string
-          enum: [sensor, camera, lamp, irrigation, ventilation, manipulator]
+          # Обновленный enum
+          enum: [sensor, camera, lamp, irrigation, ventilation, manipulator, other]
           description: Тип устройства
       example:
         id: "550e8400-e29b-41d4-a716-446655440000"
         name: "Камера основная"
         location: "Теплица №1"
         type: "camera"
-          
+
     Device:
       type: object
       properties:
@@ -2831,7 +3086,8 @@ components:
           description: Уникальный идентификатор устройства
         type:
           type: string
-          enum: [sensor, camera, lamp, irrigation, ventilation, manipulator]
+          # Обновленный enum
+          enum: [sensor, camera, lamp, irrigation, ventilation, manipulator, other]
           description: Тип устройства
         name:
           type: string
@@ -2847,17 +3103,20 @@ components:
           description: Признак активности устройства
         port:
           type: integer
-          description: Номер порта (если применимо)
+          description: Номер порта (используется в зависимости от типа интерфейса, например, для COM, GPIO)
+          nullable: true # Добавлено для ясности
         interface_type:
           type: string
           enum: [USB, COM, RS485, GPIO, I2C, SPI, Bluetooth, WiFi, RaspberryPiCamera, Other]
           description: Тип интерфейса подключения устройства
         interface_config:
           type: object
-          description: Конфигурация интерфейса подключения устройства
+          description: Конфигурация интерфейса подключения устройства (зависит от interface_type)
+          nullable: true # Добавлено для ясности
         performance:
           type: number
           description: Производительность устройства (для ламп, полива, вентиляции и т.д.)
+          nullable: true
         createdAt:
           type: string
           format: date-time
@@ -2896,7 +3155,8 @@ components:
       properties:
         type:
           type: string
-          enum: [sensor, camera, lamp, irrigation, ventilation, manipulator]
+          # Обновленный enum
+          enum: [sensor, camera, lamp, irrigation, ventilation, manipulator, other]
           description: Тип устройства
         name:
           type: string
@@ -2909,17 +3169,20 @@ components:
           description: Программный модуль для взаимодействия с устройством
         port:
           type: integer
-          description: Номер порта (если применимо)
+          description: Номер порта (используется в зависимости от типа интерфейса, например, для COM, GPIO)
+          nullable: true
         interface_type:
           type: string
           enum: [USB, COM, RS485, GPIO, I2C, SPI, Bluetooth, WiFi, RaspberryPiCamera, Other]
           description: Тип интерфейса подключения устройства
         interface_config:
           type: object
-          description: Конфигурация интерфейса подключения устройства
+          description: Конфигурация интерфейса подключения устройства (зависит от interface_type)
+          nullable: true
         performance:
           type: number
           description: Производительность устройства (для ламп, полива, вентиляции)
+          nullable: true
       example:
         type: "camera"
         name: "Камера основная"
@@ -2940,10 +3203,11 @@ components:
       properties:
         command_type:
           type: string
-          description: Тип команды, зависит от типа устройства
+          description: Тип команды (для стандартных типов) или имя функции в модуле (для типа 'other')
         parameters:
           type: object
           description: Дополнительные параметры команды (если требуются)
+          nullable: true # Параметры могут отсутствовать
       example:
         command_type: "getPhoto"
         parameters: {}
@@ -2996,6 +3260,7 @@ components:
           type: string
           format: date-time
           description: Дата и время выполнения команды (если уже выполнена)
+          nullable: true
       example:
         command_id: "750e8400-e29b-41d4-a716-446655440001"
         device_id: "550e8400-e29b-41d4-a716-446655440003"
@@ -3023,19 +3288,23 @@ components:
         interval:
           type: integer
           description: Интервал в минутах (для periodic) или секундах (для sensor_periodic)
+          nullable: true
         time_ranges:
           type: array
           items:
             $ref: '#/components/schemas/TimeRange'
           description: Временные диапазоны (для типа range)
+          nullable: true
         custom_times:
           type: array
           items:
             $ref: '#/components/schemas/CustomTime'
           description: Конкретные времена (для типа custom_times)
+          nullable: true
         volume:
           type: number
           description: Объем воды в мл (для полива)
+          nullable: true
         createdAt:
           type: string
           format: date-time
@@ -3067,19 +3336,23 @@ components:
         interval:
           type: integer
           description: Интервал в минутах (для periodic) или секундах (для sensor_periodic)
+          nullable: true
         time_ranges:
           type: array
           items:
             $ref: '#/components/schemas/TimeRange'
           description: Временные диапазоны (для типа range)
+          nullable: true
         custom_times:
           type: array
           items:
             $ref: '#/components/schemas/CustomTime'
           description: Конкретные времена (для типа custom_times)
+          nullable: true
         volume:
           type: number
           description: Объем воды в мл (для полива)
+          nullable: true
       examples:
         sensor_periodic:
           summary: Расписание для периодического опроса датчика
@@ -3273,11 +3546,89 @@ components:
           description: "Ключ с правами только на чтение"
           role: "management"
 
+    OperationHistory:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Уникальный идентификатор записи истории
+        device_id:
+          type: string
+          format: uuid
+          description: Идентификатор устройства
+        command_id:
+          type: string
+          format: uuid
+          description: Идентификатор команды, вызвавшей операцию (если применимо)
+          nullable: true
+        operation_type:
+          type: string
+          # Обновленный enum
+          enum: [irrigation, ventilation, lamps, sensor, camera, manipulator, other]
+          description: Тип выполненной операции
+        parameters:
+          type: object
+          description: Параметры, с которыми была вызвана команда
+          nullable: true
+        status_data:
+          type: object
+          description: Данные о статусе устройства, полученные в результате операции (если применимо)
+          nullable: true
+        success:
+          type: boolean
+          description: Флаг успешности выполнения операции
+        timestamp:
+          type: string
+          format: date-time
+          description: Дата и время выполнения операции
+
+    # --- Новые схемы для описания команд ---
+    CommandParameter:
+      type: object
+      properties:
+        name:
+          type: string
+          description: Имя параметра
+        type:
+          type: string
+          description: Тип параметра (например, number, string, boolean)
+        description:
+          type: string
+          description: Описание параметра
+        required:
+          type: boolean
+          description: Является ли параметр обязательным
+        default:
+          description: Значение по умолчанию (если есть)
+          nullable: true
+      required:
+        - name
+        - type
+        - description
+        - required
+
+    CommandDefinition:
+      type: object
+      properties:
+        description:
+          type: string
+          description: Описание команды
+        parameters:
+          type: array
+          items:
+            $ref: '#/components/schemas/CommandParameter'
+          description: Список параметров, принимаемых командой
+      required:
+        - description
+        - parameters
+    # --- Конец новых схем ---
+
 tags:
   - name: Устройства
-    description: Управление устройствами (добавление, удаление, активация/деактивация)
+    description: Управление устройствами (добавление, удаление, активация/деактивация, получение информации)
   - name: Команды
-    description: Отправка команд устройствам
+    description: Отправка команд устройствам и получение списка доступных команд
   - name: Расписания
     description: Управление расписаниями для автоматизации работы устройств
   - name: Фотографии
@@ -3289,7 +3640,7 @@ tags:
   - name: Хранилище
     description: Управление хранилищем фотографий
   - name: Статус устройств
-    description: Получение информации о состоянии устройств
+    description: Получение информации о состоянии устройств и истории операций
   - name: Управление ключами
     description: Управление API-ключами и правами доступа
   - name: Авторизация

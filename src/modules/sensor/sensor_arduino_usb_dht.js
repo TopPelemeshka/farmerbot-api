@@ -4,142 +4,166 @@ const { SerialPort } = require('serialport');
 const { ReadlineParser } = require('@serialport/parser-readline');
 const logger = require('../../utils/logger');
 
-/**
- * Получение данных с датчика температуры и влажности на Arduino
- * @param {Object} device - Устройство из базы данных
- * @param {Object} interfaceInfo - Информация об интерфейсе подключения устройства
- * @returns {Promise<Object>} - Объект с данными температуры и влажности
- */
-const getData = async (device, interfaceInfo) => {
-  return new Promise((resolve, reject) => {
-    try {
-      // Проверяем тип интерфейса
-      if (interfaceInfo.type !== 'COM' && interfaceInfo.type !== 'USB') {
-        throw new Error(`Несовместимый тип интерфейса: ${interfaceInfo.type}. Требуется COM или USB.`);
-      }
+// --- Вспомогательная функция для взаимодействия с портом ---
+const communicateWithArduino = (portName, baudRate, timeoutDuration = 10000) => {
+    return new Promise((resolve, reject) => {
+        logger.info(`[ARDUINO_DHT] Попытка связи с портом ${portName} со скоростью ${baudRate} бод.`);
+        const port = new SerialPort({ path: portName, baudRate, autoOpen: false });
+        const parser = port.pipe(new ReadlineParser({ delimiter: '\r\n' }));
+        let responseReceived = false;
+        let connectionEstablished = false;
 
-      // Получаем порт из конфигурации (например, 'COM3' для Windows или '/dev/ttyUSB0' для Linux)
-      const portName = interfaceInfo.config.com_port;
-      if (!portName) {
-        throw new Error('Не указан COM-порт в конфигурации интерфейса.');
-      }
+        const timeout = setTimeout(() => {
+            if (!responseReceived) {
+                port.close((closeErr) => {
+                    if (closeErr) logger.warn(`[ARDUINO_DHT] Ошибка при закрытии порта по таймауту: ${closeErr.message}`);
+                });
+                reject(new Error(`Таймаут ожидания ответа от Arduino (${portName})`));
+            }
+        }, timeoutDuration);
 
-      // Скорость передачи данных (совпадает с настройкой в скетче Arduino)
-      const baudRate = interfaceInfo.config.baud_rate || 9600;
-
-      logger.info(`[ARDUINO_DHT] Подключение к порту ${portName} со скоростью ${baudRate} бод.`);
-
-      // Создаем экземпляр SerialPort
-      const port = new SerialPort({ 
-        path: portName, 
-        baudRate: baudRate,
-        dataBits: interfaceInfo.config.data_bits || 8,
-        parity: interfaceInfo.config.parity || 'none',
-        stopBits: interfaceInfo.config.stop_bits || 1,
-        autoOpen: false
-      });
-
-      // Создаем парсер для чтения строк
-      const parser = port.pipe(new ReadlineParser({ delimiter: '\r\n' }));
-
-      // Обработка ошибок
-      port.on('error', (err) => {
-        logger.error(`[ARDUINO_DHT] Ошибка последовательного порта: ${err.message}`);
-        reject(err);
-      });
-
-      // Флаг для отслеживания, был ли получен ответ
-      let responseReceived = false;
-      
-      // Таймаут для ожидания ответа (10 секунд - увеличен с 5 до 10)
-      const timeout = setTimeout(() => {
-        if (!responseReceived) {
-          port.close();
-          reject(new Error(`Таймаут ожидания ответа от Arduino (${portName})`));
-        }
-      }, 10000);
-
-      // Открытие порта
-      port.open((err) => {
-        if (err) {
-          clearTimeout(timeout);
-          logger.error(`[ARDUINO_DHT] Не удалось открыть порт ${portName}: ${err.message}`);
-          return reject(err);
-        }
-
-        logger.info(`[ARDUINO_DHT] Порт ${portName} открыт успешно.`);
-        
-        // Обработка полученных данных
-        parser.on('data', (data) => {
-          try {
-            logger.info(`[ARDUINO_DHT] Получены данные: ${data}`);
-            
-            // Парсим JSON ответ от Arduino
-            const sensorData = JSON.parse(data);
-            
-            // Отмечаем, что ответ получен
-            responseReceived = true;
-            
-            // Очищаем таймаут
+        port.on('error', (err) => {
             clearTimeout(timeout);
-            
-            // Закрываем порт
-            port.close((err) => {
-              if (err) {
-                logger.warn(`[ARDUINO_DHT] Ошибка при закрытии порта: ${err.message}`);
-              } else {
-                logger.info(`[ARDUINO_DHT] Порт ${portName} закрыт.`);
-              }
-            });
-            
-            // Возвращаем данные
-            resolve({
-              temperature: sensorData.temperature,
-              humidity: sensorData.humidity
-            });
-          } catch (error) {
-            logger.error(`[ARDUINO_DHT] Ошибка обработки данных: ${error.message}`);
-            reject(error);
-          }
+            logger.error(`[ARDUINO_DHT] Ошибка порта ${portName}: ${err.message}`);
+            reject(err);
         });
 
-        // Сначала ждем 2 секунды для инициализации Arduino (вместо 500 мс)
-        setTimeout(() => {
-          // Очищаем входной буфер (аналог reset_input_buffer в Python)
-          port.flush((flushErr) => {
-            if (flushErr) {
-              logger.warn(`[ARDUINO_DHT] Ошибка при очистке буфера: ${flushErr.message}`);
-            }
-            
-            // Отправляем команду для запроса данных
-            logger.info('[ARDUINO_DHT] Отправка команды на получение данных...');
-            
-            // Используем метод для отправки команды в виде буфера, добавляя символ новой строки
-            port.write(Buffer.from('GET_DATA\n'), (err) => {
-              if (err) {
+        port.open((err) => {
+            if (err) {
                 clearTimeout(timeout);
-                logger.error(`[ARDUINO_DHT] Ошибка отправки команды: ${err.message}`);
-                reject(err);
-              }
-              
-              // Принудительно отправляем буфер
-              port.drain((drainErr) => {
-                if (drainErr) {
-                  logger.warn(`[ARDUINO_DHT] Ошибка при drain: ${drainErr.message}`);
+                logger.error(`[ARDUINO_DHT] Не удалось открыть порт ${portName}: ${err.message}`);
+                return reject(err);
+            }
+            connectionEstablished = true;
+            logger.info(`[ARDUINO_DHT] Порт ${portName} открыт успешно.`);
+
+            parser.once('data', (data) => { // Используем once для получения только первого ответа
+                responseReceived = true;
+                clearTimeout(timeout);
+                logger.info(`[ARDUINO_DHT] Получены данные: ${data}`);
+                port.close((closeErr) => {
+                    if (closeErr) logger.warn(`[ARDUINO_DHT] Ошибка при закрытии порта после получения данных: ${closeErr.message}`);
+                });
+
+                try {
+                    const sensorData = JSON.parse(data);
+                    resolve(sensorData);
+                } catch (parseError) {
+                    logger.error(`[ARDUINO_DHT] Ошибка парсинга JSON: ${parseError.message}`);
+                    reject(new Error('Неверный формат ответа от Arduino'));
                 }
-                logger.info('[ARDUINO_DHT] Команда отправлена успешно.');
-              });
             });
-          });
-        }, 2000); // Увеличено с 500 мс до 2000 мс (2 секунды, как в Python)
-      });
-    } catch (error) {
-      logger.error(`[ARDUINO_DHT] Ошибка: ${error.message}`);
-      reject(error);
-    }
-  });
+
+            // Даем Arduino время на инициализацию (важно!)
+            setTimeout(() => {
+                port.flush((flushErr) => {
+                    if (flushErr) {
+                         logger.warn(`[ARDUINO_DHT] Ошибка при очистке буфера: ${flushErr.message}`);
+                    }
+                    logger.info('[ARDUINO_DHT] Отправка команды GET_DATA...');
+                    port.write('GET_DATA\n', (writeErr) => {
+                        if (writeErr) {
+                            clearTimeout(timeout);
+                            logger.error(`[ARDUINO_DHT] Ошибка отправки команды: ${writeErr.message}`);
+                            port.close();
+                            return reject(writeErr);
+                        }
+                        port.drain((drainErr) => {
+                            if (drainErr) logger.warn(`[ARDUINO_DHT] Ошибка при drain: ${drainErr.message}`);
+                            logger.info('[ARDUINO_DHT] Команда GET_DATA отправлена.');
+                        });
+                    });
+                });
+            }, 2000); // Задержка 2 секунды
+        });
+
+        // Дополнительная проверка, если порт не открылся
+        setTimeout(() => {
+            if (!connectionEstablished) {
+                clearTimeout(timeout);
+                logger.error(`[ARDUINO_DHT] Не удалось установить соединение с портом ${portName} за 5 секунд.`);
+                reject(new Error(`Не удалось открыть порт ${portName}`));
+            }
+        }, 5000);
+    });
 };
 
+
+// --- Обработчики команд ---
+
+const getDataHandler = async (device, parameters, interfaceInfo) => {
+  if (interfaceInfo.type !== 'COM' && interfaceInfo.type !== 'USB') {
+    throw new Error(`Несовместимый тип интерфейса: ${interfaceInfo.type}. Требуется COM или USB.`);
+  }
+  const portName = interfaceInfo.config?.com_port;
+  if (!portName) {
+    throw new Error('Не указан COM-порт в конфигурации интерфейса.');
+  }
+  const baudRate = interfaceInfo.config?.baud_rate || 9600;
+
+  try {
+    const data = await communicateWithArduino(portName, baudRate);
+    // Проверяем, что вернулся объект с нужными полями
+    if (typeof data === 'object' && data !== null && data.temperature !== undefined && data.humidity !== undefined) {
+        return {
+          temperature: data.temperature,
+          humidity: data.humidity
+        };
+    } else {
+        logger.error(`[ARDUINO_DHT] Получен некорректный формат данных: ${JSON.stringify(data)}`);
+        throw new Error('Некорректный формат данных от Arduino');
+    }
+  } catch (error) {
+    logger.error(`[ARDUINO_DHT] Ошибка при получении данных с ${portName}: ${error.message}`);
+    throw error; // Пробрасываем ошибку выше
+  }
+};
+
+const getStatusHandler = async (device, parameters, interfaceInfo) => {
+  if (interfaceInfo.type !== 'COM' && interfaceInfo.type !== 'USB') {
+    throw new Error(`Несовместимый тип интерфейса: ${interfaceInfo.type}. Требуется COM или USB.`);
+  }
+  const portName = interfaceInfo.config?.com_port;
+   if (!portName) {
+    throw new Error('Не указан COM-порт в конфигурации интерфейса.');
+  }
+  const baudRate = interfaceInfo.config?.baud_rate || 9600;
+
+  try {
+    // Попытка получить данные - это и будет проверка статуса
+    await communicateWithArduino(portName, baudRate, 5000); // Уменьшенный таймаут для проверки статуса
+    logger.info(`[ARDUINO_DHT] Проверка статуса для ${portName}: Успешно.`);
+    return {
+        is_available: true,
+        status: 'OK',
+        interface_type: interfaceInfo.type,
+        port: portName
+    };
+  } catch (error) {
+    logger.warn(`[ARDUINO_DHT] Проверка статуса для ${portName}: Ошибка - ${error.message}`);
+    return {
+        is_available: false,
+        status: `Error: ${error.message}`,
+        interface_type: interfaceInfo.type,
+        port: portName
+    };
+  }
+};
+
+// --- Экспорт метаданных и обработчиков ---
 module.exports = {
-  getData,
+  description: "Модуль для работы с датчиком температуры и влажности DHT (DHT11, DHT22), подключенным к Arduino по USB/COM-порту. Arduino должен отправлять JSON вида {'temperature': 25.5, 'humidity': 60.2} в ответ на команду 'GET_DATA\\n'.",
+
+  commands: {
+    getData: {
+      description: "Получает данные температуры и влажности с датчика DHT через Arduino.",
+      parameters: [],
+      handler: getDataHandler
+    },
+    getStatus: {
+      description: "Проверяет доступность Arduino и датчика DHT, отправляя тестовый запрос данных.",
+      parameters: [],
+      handler: getStatusHandler
+    }
+  }
 };

@@ -1,146 +1,86 @@
-// src/modules/irrigation/moduleA.js
+// src/modules/irrigation/test_irrigation_basic.js
+const logger = require('../../utils/logger');
 
-/**
- * Включение системы полива
- * @param {Object} device - Устройство из базы данных
- * @param {Object} interfaceInfo - Информация об интерфейсе подключения устройства
- */
-const turnOn = async (device, interfaceInfo) => {
-  // Логика включения системы полива с учетом интерфейса подключения
-  console.log(`[МОДУЛЬ] Полив ${device.id} включается через интерфейс ${interfaceInfo.type}.`);
-  
-  // Обработка различных типов интерфейсов
-  switch(interfaceInfo.type) {
-    case 'USB':
-      console.log('[МОДУЛЬ] Используется прямое USB-подключение для управления поливом.');
-      break;
-    case 'COM':
-      console.log(`[МОДУЛЬ] Отправка команды на COM-порт: ${interfaceInfo.config.com_port}.`);
-      break;
-    case 'RS485':
-      console.log(`[МОДУЛЬ] Отправка команды по шине RS-485 на адрес ${interfaceInfo.config.device_address}.`);
-      break;
-    case 'GPIO':
-      console.log(`[МОДУЛЬ] Установка GPIO пина ${interfaceInfo.port} в высокий уровень.`);
-      break;
-    case 'WiFi':
-      console.log(`[МОДУЛЬ] Отправка HTTP запроса на IP: ${interfaceInfo.config.ip_address}:${interfaceInfo.config.port}/irrigation/on.`);
-      break;
-    case 'Other':
-      console.log('[МОДУЛЬ] Используется нестандартный интерфейс для управления поливом.');
-      break;
-    default:
-      console.log(`[МОДУЛЬ] Неизвестный тип интерфейса: ${interfaceInfo.type}.`);
-  }
-  
-  // Если указан порт устройства, используем его
-  if (interfaceInfo.port !== undefined && interfaceInfo.port !== null) {
-    console.log(`[МОДУЛЬ] Используется порт устройства: ${interfaceInfo.port}.`);
-  }
+let isPumpActive = false; // Состояние помпы для имитации getStatus
+
+// --- Обработчики команд ---
+
+const turnOnHandler = async (device, parameters, interfaceInfo) => {
+  logger.info(`[IRRIGATION_TEST_BASIC] Полив ${device.id} включается через интерфейс ${interfaceInfo.type}.`);
+  isPumpActive = true;
+  return { success: true, state: { is_active: true } };
 };
 
-/**
- * Выключение системы полива
- * @param {Object} device - Устройство из базы данных
- * @param {Object} interfaceInfo - Информация об интерфейсе подключения устройства
- */
-const turnOff = async (device, interfaceInfo) => {
-  // Логика выключения системы полива с учетом интерфейса подключения
-  console.log(`[МОДУЛЬ] Полив ${device.id} выключается через интерфейс ${interfaceInfo.type}.`);
-  
-  // Обработка различных типов интерфейсов
-  switch(interfaceInfo.type) {
-    case 'USB':
-      console.log('[МОДУЛЬ] Используется прямое USB-подключение для выключения полива.');
-      break;
-    case 'COM':
-      console.log(`[МОДУЛЬ] Отправка команды выключения на COM-порт: ${interfaceInfo.config.com_port}.`);
-      break;
-    case 'RS485':
-      console.log(`[МОДУЛЬ] Отправка команды выключения по шине RS-485 на адрес ${interfaceInfo.config.device_address}.`);
-      break;
-    case 'GPIO':
-      console.log(`[МОДУЛЬ] Установка GPIO пина ${interfaceInfo.port} в низкий уровень.`);
-      break;
-    case 'WiFi':
-      console.log(`[МОДУЛЬ] Отправка HTTP запроса на IP: ${interfaceInfo.config.ip_address}:${interfaceInfo.config.port}/irrigation/off.`);
-      break;
-    case 'Other':
-      console.log('[МОДУЛЬ] Используется нестандартный интерфейс для выключения полива.');
-      break;
-    default:
-      console.log(`[МОДУЛЬ] Неизвестный тип интерфейса: ${interfaceInfo.type}.`);
-  }
-  
-  // Если указан порт устройства, используем его
-  if (interfaceInfo.port !== undefined && interfaceInfo.port !== null) {
-    console.log(`[МОДУЛЬ] Используется порт устройства: ${interfaceInfo.port}.`);
-  }
+const turnOffHandler = async (device, parameters, interfaceInfo) => {
+  logger.info(`[IRRIGATION_TEST_BASIC] Полив ${device.id} выключается через интерфейс ${interfaceInfo.type}.`);
+  isPumpActive = false;
+  return { success: true, state: { is_active: false } };
 };
 
-/**
- * Подача заданного объема воды
- * @param {Object} device - Устройство из базы данных
- * @param {number} volume - Объем воды в миллилитрах
- * @param {Object} interfaceInfo - Информация об интерфейсе подключения устройства
- */
-const waterVolume = async (device, volume, interfaceInfo) => {
-  const performance = device.performance; // л/час
+const waterVolumeHandler = async (device, parameters, interfaceInfo) => {
+  const volume = parameters?.volume;
+  if (!volume || typeof volume !== 'number' || volume <= 0) {
+    throw new Error('Необходим параметр "volume" (положительное число).');
+  }
+
+  const performance = device.performance; // мл/мин или л/час? Уточнить единицы! Допустим мл/мин
   if (!performance || performance <= 0) {
-    throw new Error(`Неверная производительность для устройства ${device.id}.`);
+    logger.warn(`[IRRIGATION_TEST_BASIC] Неверная производительность для устройства ${device.id}. Используем время по умолчанию.`);
+    const timeInMilliseconds = 5000; // 5 секунд по умолчанию
   }
 
-  // Расчёт времени работы для подачи заданного объёма воды
-  const timeInHours = volume / 1000 / performance; // Конвертируем мл в литры
-  const timeInMilliseconds = timeInHours * 60 * 60 * 1000;
+  const timeInMilliseconds = (volume / performance) * 60 * 1000; // Время в мс
 
-  // Логика подачи воды с учетом интерфейса подключения
-  console.log(`[МОДУЛЬ] Полив ${device.id} запускается с объёмом ${volume} мл через интерфейс ${interfaceInfo.type}.`);
-  
-  // Обработка различных типов интерфейсов
-  switch(interfaceInfo.type) {
-    case 'USB':
-      console.log('[МОДУЛЬ] Используется прямое USB-подключение для управления поливом.');
-      break;
-    case 'COM':
-      console.log(`[МОДУЛЬ] Отправка команды на COM-порт: ${interfaceInfo.config.com_port}.`);
-      console.log(`[МОДУЛЬ] Команда полива: WATER:${volume}`);
-      break;
-    case 'RS485':
-      console.log(`[МОДУЛЬ] Отправка команды по шине RS-485 на адрес ${interfaceInfo.config.device_address}.`);
-      console.log(`[МОДУЛЬ] Команда полива с объемом ${volume} мл.`);
-      break;
-    case 'GPIO':
-      console.log(`[МОДУЛЬ] Установка GPIO пина ${interfaceInfo.port} в высокий уровень на ${timeInMilliseconds} мс.`);
-      break;
-    case 'WiFi':
-      console.log(`[МОДУЛЬ] Отправка HTTP запроса на IP: ${interfaceInfo.config.ip_address}:${interfaceInfo.config.port}/irrigation/volume?ml=${volume}.`);
-      break;
-    case 'Other':
-      console.log('[МОДУЛЬ] Используется нестандартный интерфейс для управления поливом.');
-      break;
-    default:
-      console.log(`[МОДУЛЬ] Неизвестный тип интерфейса: ${interfaceInfo.type}.`);
-  }
-  
-  // Если указан порт устройства, используем его
-  if (interfaceInfo.port !== undefined && interfaceInfo.port !== null) {
-    console.log(`[МОДУЛЬ] Используется порт устройства: ${interfaceInfo.port}.`);
-  }
+  logger.info(`[IRRIGATION_TEST_BASIC] Полив ${device.id} запускается с объёмом ${volume} мл (~${(timeInMilliseconds / 1000).toFixed(1)} сек) через интерфейс ${interfaceInfo.type}.`);
 
-  await turnOn(device, interfaceInfo);
+  isPumpActive = true; // Включаем
 
-  console.log(`[МОДУЛЬ] Полив ${device.id} будет работать ${timeInMilliseconds} мс для подачи ${volume} мл воды.`);
-
-  // Планируем отключение устройства после заданного времени
-  setTimeout(async () => {
-    await turnOff(device, interfaceInfo);
-    console.log(`[МОДУЛЬ] Полив ${device.id} завершён.`);
+  // Имитация работы полива
+  setTimeout(() => {
+    isPumpActive = false; // Выключаем после времени
+    logger.info(`[IRRIGATION_TEST_BASIC] Полив ${device.id} (объем ${volume} мл) завершён.`);
   }, timeInMilliseconds);
+
+  return { success: true, message: `Полив ${volume} мл запущен на ${timeInMilliseconds} мс`, state: { is_active: true, watering_volume: volume } };
 };
 
+const getStatusHandler = async (device, parameters, interfaceInfo) => {
+    logger.info(`[IRRIGATION_TEST_BASIC] Запрос статуса для ${device.id}.`);
+    return {
+        is_active: isPumpActive,
+        flow_rate: device.performance || null, // Производительность из настроек
+        last_volume: Math.random() > 0.5 ? Math.floor(Math.random()*500) : 0, // Пример последнего объема
+        status: isPumpActive ? 'Watering' : 'Idle',
+        interface_type: interfaceInfo.type,
+    };
+};
+
+// --- Экспорт метаданных и обработчиков ---
 module.exports = {
-  turnOn,
-  turnOff,
-  waterVolume,
+  description: "Базовый тестовый модуль для системы полива. Имитирует включение, выключение, полив заданным объемом и получение статуса.",
+
+  commands: {
+    turnOn: {
+      description: "Включает систему полива (имитация).",
+      parameters: [],
+      handler: turnOnHandler
+    },
+    turnOff: {
+      description: "Выключает систему полива (имитация).",
+      parameters: [],
+      handler: turnOffHandler
+    },
+    waterVolume: {
+      description: "Имитирует полив заданным объемом воды (в мл). Требует указания производительности (performance) для устройства в мл/мин.",
+      parameters: [
+        { name: "volume", type: "number", description: "Объем воды в миллилитрах", required: true }
+      ],
+      handler: waterVolumeHandler
+    },
+     getStatus: {
+      description: "Получает смоделированный статус системы полива (активна ли, производительность).",
+      parameters: [],
+      handler: getStatusHandler
+    }
+  }
 };

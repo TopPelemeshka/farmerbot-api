@@ -5,6 +5,7 @@ const router = express.Router();
 const photoController = require('../controllers/photoController');
 const { param, query, body, validationResult } = require('express-validator');
 const authorize = require('../middlewares/authorize');
+const logger = require('../utils/logger'); // Добавим логгер для отладки
 
 // Валидатор для UUID
 const validateUUID = (paramName) => {
@@ -133,14 +134,19 @@ router.patch('/:photoId/description',
 
 // Маршрут для создания тестового фото (только для тестов)
 router.post('/test-create',
+  // 1. Сначала проверка тестового режима
   (req, res, next) => {
     // Проверяем, что мы в тестовом режиме
     if (process.env.NODE_ENV !== 'test' && process.env.TESTING !== 'true') {
-      return res.status(403).json({ message: 'Этот маршрут доступен только в тестовом режиме.' });
+       logger.warn('[test-create] Попытка доступа к тестовому маршруту не в тестовом режиме.');
+       return res.status(403).json({ message: 'Этот маршрут доступен только в тестовом режиме.' });
     }
+     logger.debug('[test-create] Тестовый режим подтвержден.');
     next();
   },
-  authorize(['admin']), // Только для администраторов
+  // 2. Затем авторизация (только для админов)
+  authorize(['admin']), // Убедимся, что authorize применяется ПОСЛЕ проверки режима
+  // 3. Затем контроллер
   photoController.createTestPhoto
 );
 

@@ -1,7 +1,7 @@
 // src/models/operationHistory.js
 
 const { DataTypes } = require('sequelize');
-const { sequelize } = require('../config/db'); // Убедитесь, что путь корректный
+const { sequelize } = require('../config/db');
 
 const OperationHistory = sequelize.define('OperationHistory', {
   id: {
@@ -18,6 +18,16 @@ const OperationHistory = sequelize.define('OperationHistory', {
     },
     onUpdate: 'CASCADE',
     onDelete: 'CASCADE',
+  },
+  command_id: {
+    type: DataTypes.UUID,
+    allowNull: true,
+    references: {
+        model: 'commands',
+        key: 'command_id'
+    },
+    onUpdate: 'CASCADE',
+    onDelete: 'SET NULL'
   },
   operation_type: {
     type: DataTypes.ENUM('irrigation', 'ventilation', 'lamps', 'sensor', 'camera', 'manipulator', 'other'),
@@ -40,6 +50,16 @@ const OperationHistory = sequelize.define('OperationHistory', {
     type: DataTypes.DATE,
     defaultValue: DataTypes.NOW,
   },
+}, {
+  tableName: 'operation_histories', // Указываем имя таблицы явно
+  timestamps: false, // У нас есть поле timestamp
+  // Добавляем индексы для улучшения производительности запросов
+  indexes: [
+      { fields: ['device_id'] },
+      { fields: ['timestamp'] },
+      { fields: ['operation_type'] },
+      { fields: ['command_id'] } // Индекс для поиска по command_id
+  ]
 });
 
 module.exports = OperationHistory;

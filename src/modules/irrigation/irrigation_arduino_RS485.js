@@ -3,318 +3,198 @@
 const { SerialPort } = require('serialport');
 const logger = require('../../utils/logger');
 
-/**
- * Отправка команды на устройство полива через RS-485
- * @param {Object} device - Устройство из базы данных
- * @param {Object} interfaceInfo - Информация об интерфейсе подключения
- * @param {string} command - Команда для отправки ('0', '1', 'Wxxyy', 'S')
- * @returns {Promise<Object>} - Результат выполнения команды
- */
-const sendCommand = async (device, interfaceInfo, command) => {
+// --- Вспомогательная функция для взаимодействия с портом ---
+const sendCommandToDevice = async (device, interfaceInfo, command) => {
   return new Promise((resolve, reject) => {
-    // Проверяем тип интерфейса
     if (interfaceInfo.type !== 'RS485') {
       return reject(new Error(`Интерфейс ${interfaceInfo.type} не поддерживается для этого модуля. Требуется RS485.`));
     }
+    const portName = interfaceInfo.global_config?.adapter_port;
+    if (!portName) return reject(new Error('Не указан порт адаптера RS-485'));
+    const deviceAddress = interfaceInfo.config?.device_address;
+    if (!deviceAddress) return reject(new Error('Не указан адрес устройства'));
 
-    // Получаем необходимые параметры из конфигурации интерфейса
-    const portName = interfaceInfo.global_config.adapter_port;
-    if (!portName) {
-      return reject(new Error('Не указан порт адаптера RS-485 в глобальной конфигурации'));
-    }
-
-    const deviceAddress = interfaceInfo.config.device_address;
-    if (!deviceAddress) {
-      return reject(new Error('Не указан адрес устройства в конфигурации интерфейса'));
-    }
-
-    // Настройки порта
-    const baudRate = interfaceInfo.global_config.baud_rate || 9600;
-    const dataBits = interfaceInfo.global_config.data_bits || 8;
-    const parity = interfaceInfo.global_config.parity || 'none';
-    const stopBits = interfaceInfo.global_config.stop_bits || 1;
-    const timeout = interfaceInfo.global_config.timeout || 2000;
-
-    logger.info(`[IRRIGATION_RS485] Подключение к порту ${portName} со скоростью ${baudRate} бод для устройства с адресом ${deviceAddress}`);
-
-    try {
-      // Создаем экземпляр SerialPort
-      const port = new SerialPort({
+    const baudRate = interfaceInfo.global_config?.baud_rate || 9600;
+    const timeout = interfaceInfo.global_config?.timeout || 2000;
+    const portOptions = {
         path: portName,
         baudRate,
-        dataBits,
-        parity,
-        stopBits,
+        dataBits: interfaceInfo.global_config?.data_bits || 8,
+        parity: interfaceInfo.global_config?.parity || 'none',
+        stopBits: interfaceInfo.global_config?.stop_bits || 1,
         autoOpen: false
-      });
+    };
 
-      // Обработка ошибок
-      port.on('error', (err) => {
-        logger.error(`[IRRIGATION_RS485] Ошибка последовательного порта: ${err.message}`);
-        reject(err);
-      });
+    logger.info(`[IRRIGATION_RS485] Связь с ${portName} (Адрес: ${deviceAddress}, Команда: ${command.charAt(0)})`);
+    const port = new SerialPort(portOptions);
+    let responseBuffer = Buffer.alloc(0);
+    let responseReceived = false;
+    let connectionEstablished = false;
 
-      // Флаг для отслеживания получения ответа
-      let responseReceived = false;
+    const responseTimeout = setTimeout(() => {
+      if (!responseReceived) {
+        port.close();
+        reject(new Error(`Таймаут ожидания ответа от устройства ${deviceAddress}`));
+      }
+    }, timeout);
 
-      // Таймаут для ожидания ответа
-      const responseTimeout = setTimeout(() => {
-        if (!responseReceived) {
-          port.close();
-          reject(new Error(`Таймаут ожидания ответа от устройства ${deviceAddress}`));
-        }
-      }, timeout);
+    port.on('error', (err) => {
+      clearTimeout(responseTimeout);
+      logger.error(`[IRRIGATION_RS485] Ошибка порта ${portName}: ${err.message}`);
+      reject(err);
+    });
 
-      // Открытие порта
-      port.open((err) => {
-        if (err) {
+    port.open((err) => {
+      if (err) {
+        clearTimeout(responseTimeout);
+        logger.error(`[IRRIGATION_RS485] Не удалось открыть порт ${portName}: ${err.message}`);
+        return reject(err);
+      }
+      connectionEstablished = true;
+      logger.info(`[IRRIGATION_RS485] Порт ${portName} открыт.`);
+
+      const expectedLength = command.charAt(0) === 'S' ? 12 : 4;
+
+      port.on('data', (data) => {
+        responseBuffer = Buffer.concat([responseBuffer, data]);
+        if (responseBuffer.length >= expectedLength || responseBuffer.length > 20) {
+          responseReceived = true;
           clearTimeout(responseTimeout);
-          logger.error(`[IRRIGATION_RS485] Не удалось открыть порт ${portName}: ${err.message}`);
-          return reject(err);
-        }
+          port.close(); // Закрываем порт сразу после получения достаточного ответа
 
-        logger.info(`[IRRIGATION_RS485] Порт ${portName} открыт успешно.`);
-
-        // Формируем сообщение для отправки
-        // Для команды W (полив с заданным объемом) добавляем байты объема
-        let message;
-        if (command.charAt(0) === 'W') {
-          // Разделяем объем на два байта (MSB, LSB)
-          const volume = parseInt(command.substring(1), 10);
-          const volumeHigh = (volume >> 8) & 0xFF;
-          const volumeLow = volume & 0xFF;
-          message = Buffer.from([deviceAddress, 'W'.charCodeAt(0), volumeHigh, volumeLow]);
-          logger.info(`[IRRIGATION_RS485] Отправка команды полива с объемом ${volume} мл на устройство ${deviceAddress}`);
-        } else {
-          message = Buffer.from([deviceAddress, command.charCodeAt(0)]);
-          logger.info(`[IRRIGATION_RS485] Отправка команды "${command}" на устройство ${deviceAddress}`);
-        }
-
-        // Обработчик для приема данных - ожидаем расширенный ответ для команды S
-        const expectedLength = command === 'S' ? 12 : 4;
-        
-        // Дополнительный буфер для сбора данных, если они придут в несколько пакетов
-        let responseBuffer = Buffer.alloc(0);
-        
-        port.on('data', (data) => {
-          // Добавляем данные к буферу
-          responseBuffer = Buffer.concat([responseBuffer, data]);
-          
-          // Если получили достаточно данных или превысили размер ожидаемого ответа
-          if (responseBuffer.length >= expectedLength || responseBuffer.length > 20) {
-            responseReceived = true;
-            clearTimeout(responseTimeout);
-            
-            // Проверяем корректность ответа
-            if (responseBuffer.length < 4) {
-              port.close();
-              logger.error(`[IRRIGATION_RS485] Получен некорректный ответ: ${responseBuffer.toString('hex')}`);
-              return reject(new Error('Некорректный формат ответа (слишком короткий)'));
-            }
-
-            // Разбор базового ответа
-            const receivedAddress = responseBuffer[0];
-            const receivedStatus = String.fromCharCode(responseBuffer[1]);
-            const pumpState = String.fromCharCode(responseBuffer[2]) === '1'; // '1' = вкл, '0' = выкл
-
-            // Проверка адреса устройства
-            if (receivedAddress !== deviceAddress) {
-              port.close();
-              logger.error(`[IRRIGATION_RS485] Ответ получен от другого устройства: ${receivedAddress}`);
-              return reject(new Error(`Ответ получен от другого устройства (адрес: ${receivedAddress})`));
-            }
-
-            // Результат в зависимости от типа команды
-            let result = {
-              status: 'OK',
-              pump_state: pumpState
-            };
-
-            // Расширенный ответ на команду S (статус)
-            if (command === 'S' && responseBuffer.length >= 12) {
-              // Чтение всех данных из расширенного ответа
-              const curVolHigh = responseBuffer[3];
-              const curVolLow = responseBuffer[4];
-              const totalVolHigh = responseBuffer[5];
-              const totalVolLow = responseBuffer[6];
-              const dailyVolHigh = responseBuffer[7];
-              const dailyVolLow = responseBuffer[8];
-              const lastVolHigh = responseBuffer[9];
-              const lastVolLow = responseBuffer[10];
-              
-              // Собираем 16-битные значения из байтов
-              const currentVol = (curVolHigh << 8) | curVolLow;
-              const totalVol = (totalVolHigh << 8) | totalVolLow;
-              const dailyVol = (dailyVolHigh << 8) | dailyVolLow;
-              const lastVol = (lastVolHigh << 8) | lastVolLow;
-              
-              // Дополняем результат
-              result.current_volume = currentVol;
-              result.total_volume = totalVol;
-              result.daily_volume = dailyVol;
-              result.last_volume = lastVol;
-              
-              logger.info(`[IRRIGATION_RS485] Получены расширенные данные статуса: ` +
-                         `текущий объем ${currentVol} мл, общий объем ${totalVol} л, ` +
-                         `дневной объем ${dailyVol} мл, последний объем ${lastVol} мл`);
-            } else if (responseBuffer.length >= 4) {
-              // Для обычных команд получаем только текущий объем
-              result.current_volume = responseBuffer[3];
-            }
-            
-            // Закрываем порт
-            port.close((err) => {
-              if (err) {
-                logger.warn(`[IRRIGATION_RS485] Ошибка при закрытии порта: ${err.message}`);
-              } else {
-                logger.info(`[IRRIGATION_RS485] Порт ${portName} закрыт`);
-              }
-            });
-
-            // Анализируем статус ответа
-            if (receivedStatus === 'K') {
-              logger.info(`[IRRIGATION_RS485] Команда выполнена успешно. Состояние помпы: ${pumpState ? 'ВКЛ' : 'ВЫКЛ'}`);
-              resolve(result);
-            } else {
-              logger.error(`[IRRIGATION_RS485] Устройство сообщило об ошибке: ${receivedStatus}`);
-              reject(new Error(`Ошибка устройства: ${receivedStatus}`));
-            }
+          if (responseBuffer.length < 4 || responseBuffer[0] !== deviceAddress) {
+            logger.error(`[IRRIGATION_RS485] Некорректный ответ: ${responseBuffer.toString('hex')}`);
+            return reject(new Error('Некорректный ответ от устройства'));
           }
-        });
 
-        // Отправляем команду
-        port.write(message, (err) => {
-          if (err) {
-            clearTimeout(responseTimeout);
-            port.close();
-            logger.error(`[IRRIGATION_RS485] Ошибка при отправке команды: ${err.message}`);
-            reject(err);
+          const receivedStatus = String.fromCharCode(responseBuffer[1]);
+          if (receivedStatus !== 'K') {
+             logger.error(`[IRRIGATION_RS485] Устройство ${deviceAddress} сообщило об ошибке: ${receivedStatus}`);
+             return reject(new Error(`Ошибка устройства: ${receivedStatus}`));
           }
-          
-          // Принудительно отправляем буфер
-          port.drain((err) => {
-            if (err) {
-              logger.warn(`[IRRIGATION_RS485] Ошибка при drain: ${err.message}`);
-            }
-            logger.info('[IRRIGATION_RS485] Команда отправлена успешно');
-          });
+
+          const pumpState = String.fromCharCode(responseBuffer[2]) === '1';
+          let result = { success: true, pump_state: pumpState };
+
+          if (command.charAt(0) === 'S' && responseBuffer.length >= 12) {
+              const curVol = (responseBuffer[3] << 8) | responseBuffer[4];
+              const totalVol = (responseBuffer[5] << 8) | responseBuffer[6];
+              const dailyVol = (responseBuffer[7] << 8) | responseBuffer[8];
+              const lastVol = (responseBuffer[9] << 8) | responseBuffer[10];
+              result = { ...result, current_volume: curVol, total_volume: totalVol, daily_volume: dailyVol, last_volume: lastVol };
+              logger.info(`[IRRIGATION_RS485] Статус получен: ${JSON.stringify(result)}`);
+          } else if (responseBuffer.length >= 4) {
+              result.current_volume = responseBuffer[3]; // Обычно 0 для команд 0/1/W
+              logger.info(`[IRRIGATION_RS485] Команда ${command.charAt(0)} выполнена. Состояние: ${pumpState}`);
+          }
+          resolve(result);
+        }
+      });
+
+      let message;
+      if (command.charAt(0) === 'W') {
+        const volume = parseInt(command.substring(1), 10);
+        const volumeHigh = (volume >> 8) & 0xFF;
+        const volumeLow = volume & 0xFF;
+        message = Buffer.from([deviceAddress, 'W'.charCodeAt(0), volumeHigh, volumeLow]);
+        logger.info(`[IRRIGATION_RS485] Отправка команды W с объемом ${volume} мл`);
+      } else {
+        message = Buffer.from([deviceAddress, command.charCodeAt(0)]);
+        logger.info(`[IRRIGATION_RS485] Отправка команды ${command.charAt(0)}`);
+      }
+
+      port.write(message, (writeErr) => {
+        if (writeErr) {
+          clearTimeout(responseTimeout);
+          port.close();
+          logger.error(`[IRRIGATION_RS485] Ошибка отправки: ${writeErr.message}`);
+          return reject(writeErr);
+        }
+        port.drain((drainErr) => {
+           if (drainErr) logger.warn(`[IRRIGATION_RS485] Ошибка drain: ${drainErr.message}`);
+           logger.info(`[IRRIGATION_RS485] Команда ${command.charAt(0)} отправлена.`);
         });
       });
-    } catch (error) {
-      logger.error(`[IRRIGATION_RS485] Ошибка: ${error.message}`);
-      reject(error);
-    }
+    });
+     // Доп. проверка открытия порта
+     setTimeout(() => {
+         if (!connectionEstablished) {
+             clearTimeout(responseTimeout);
+             logger.error(`[IRRIGATION_RS485] Порт ${portName} не открылся за 5 секунд.`);
+             reject(new Error(`Не удалось открыть порт ${portName}`));
+         }
+     }, 5000);
   });
 };
 
-/**
- * Включение системы полива
- * @param {Object} device - Устройство из базы данных
- * @param {Object} interfaceInfo - Информация об интерфейсе подключения устройства
- */
-const turnOn = async (device, interfaceInfo) => {
+// --- Обработчики команд ---
+
+const turnOnHandler = async (device, parameters, interfaceInfo) => {
   logger.info(`[IRRIGATION_RS485] Включение системы полива ID=${device.id}`);
-  
-  try {
-    // Отправляем команду включения '1'
-    const result = await sendCommand(device, interfaceInfo, '1');
-    logger.info(`[IRRIGATION_RS485] Система полива ID=${device.id} успешно включена`);
-    return result;
-  } catch (error) {
-    logger.error(`[IRRIGATION_RS485] Ошибка при включении системы полива ID=${device.id}: ${error.message}`);
-    throw error;
-  }
+  const result = await sendCommandToDevice(device, interfaceInfo, '1');
+  return { success: true, state: { is_active: result.pump_state } };
 };
 
-/**
- * Выключение системы полива
- * @param {Object} device - Устройство из базы данных
- * @param {Object} interfaceInfo - Информация об интерфейсе подключения устройства
- */
-const turnOff = async (device, interfaceInfo) => {
+const turnOffHandler = async (device, parameters, interfaceInfo) => {
   logger.info(`[IRRIGATION_RS485] Выключение системы полива ID=${device.id}`);
-  
-  try {
-    // Отправляем команду выключения '0'
-    const result = await sendCommand(device, interfaceInfo, '0');
-    logger.info(`[IRRIGATION_RS485] Система полива ID=${device.id} успешно выключена`);
-    return result;
-  } catch (error) {
-    logger.error(`[IRRIGATION_RS485] Ошибка при выключении системы полива ID=${device.id}: ${error.message}`);
-    throw error;
-  }
+  const result = await sendCommandToDevice(device, interfaceInfo, '0');
+  return { success: true, state: { is_active: result.pump_state } };
 };
 
-/**
- * Подача заданного объема воды
- * @param {Object} device - Устройство из базы данных
- * @param {number} volume - Объем воды в миллилитрах
- * @param {Object} interfaceInfo - Информация об интерфейсе подключения устройства
- */
-const waterVolume = async (device, volume, interfaceInfo) => {
-  if (!volume || volume <= 0) {
-    throw new Error(`Некорректный объем воды: ${volume} мл`);
+const waterVolumeHandler = async (device, parameters, interfaceInfo) => {
+  const volume = parameters?.volume;
+  if (!volume || typeof volume !== 'number' || volume <= 0) {
+    throw new Error('Необходим параметр "volume" (положительное число).');
   }
-
-  // Ограничиваем объем до 65535 мл (максимум для 2 байт)
-  volume = Math.min(volume, 65535);
-  
-  logger.info(`[IRRIGATION_RS485] Запуск полива с объемом ${volume} мл для устройства ID=${device.id}`);
-  
-  try {
-    // Отправляем команду полива "W" с объемом
-    const result = await sendCommand(device, interfaceInfo, `W${volume}`);
-    logger.info(`[IRRIGATION_RS485] Команда полива с объемом ${volume} мл успешно отправлена устройству ID=${device.id}`);
-    return result;
-  } catch (error) {
-    logger.error(`[IRRIGATION_RS485] Ошибка при запуске полива с объемом ${volume} мл для устройства ID=${device.id}: ${error.message}`);
-    throw error;
-  }
+  const safeVolume = Math.min(volume, 65535); // Ограничение объема
+  logger.info(`[IRRIGATION_RS485] Запуск полива с объемом ${safeVolume} мл для ID=${device.id}`);
+  const result = await sendCommandToDevice(device, interfaceInfo, `W${safeVolume}`);
+  return { success: true, message: `Команда полива ${safeVolume} мл отправлена`, state: { is_active: result.pump_state, watering_volume: safeVolume } };
 };
 
-/**
- * Получение статуса системы полива
- * @param {Object} device - Устройство из базы данных
- * @param {Object} interfaceInfo - Информация об интерфейсе подключения устройства
- * @returns {Promise<Object>} - Статус устройства
- */
-const getStatus = async (device, interfaceInfo) => {
+const getStatusHandler = async (device, parameters, interfaceInfo) => {
   logger.info(`[IRRIGATION_RS485] Запрос статуса системы полива ID=${device.id}`);
-  
-  try {
-    // Отправляем команду запроса статуса 'S'
-    const rawStatus = await sendCommand(device, interfaceInfo, 'S');
-    
-    // Получаем скорость потока из параметров устройства
-    const flowRate = device.performance || 600; // мл/мин (10 мл/сек как в скетче)
-    
-    // Формируем объект статуса с данными, полученными от устройства
-    const status = {
-      is_active: rawStatus.pump_state,            // Состояние вкл/выкл
-      current_volume: rawStatus.current_volume || 0,  // Текущий объем полива
-      total_volume: rawStatus.total_volume || 0,      // Общий объем в литрах
-      daily_volume: rawStatus.daily_volume || 0,      // Объем за день в мл
-      last_volume: rawStatus.last_volume || 0,        // Объем последнего полива в мл
-      device_address: interfaceInfo.config.device_address, // Адрес устройства
-      interface_type: interfaceInfo.type,         // Тип интерфейса
-      flow_rate: flowRate,                        // Производительность из конфигурации устройства
-      requested_at: new Date().toISOString()      // Время запроса статуса
-    };
-    
-    logger.info(`[IRRIGATION_RS485] Получен статус системы полива ID=${device.id}: ` +
-                `${status.is_active ? 'ВКЛ' : 'ВЫКЛ'}, текущий объем: ${status.current_volume} мл, ` +
-                `объем за день: ${status.daily_volume} мл, последний объем: ${status.last_volume} мл`);
-    
-    return status;
-  } catch (error) {
-    logger.error(`[IRRIGATION_RS485] Ошибка при запросе статуса системы полива ID=${device.id}: ${error.message}`);
-    throw error;
-  }
+  const rawStatus = await sendCommandToDevice(device, interfaceInfo, 'S');
+  const flowRate = device.performance || 600; // мл/мин
+
+  return {
+    is_active: rawStatus.pump_state,
+    current_volume: rawStatus.current_volume,
+    total_volume: rawStatus.total_volume,
+    daily_volume: rawStatus.daily_volume,
+    last_volume: rawStatus.last_volume,
+    flow_rate: flowRate,
+    device_address: interfaceInfo.config?.device_address,
+    interface_type: interfaceInfo.type
+  };
 };
 
+// --- Экспорт метаданных и обработчиков ---
 module.exports = {
-  turnOn,
-  turnOff,
-  waterVolume,
-  getStatus
+  description: "Модуль для управления системой полива на базе Arduino, подключенной через RS-485. Поддерживает включение/выключение, полив заданным объемом и запрос статуса (включая объемы).",
+
+  commands: {
+    turnOn: {
+      description: "Включает насос системы полива.",
+      parameters: [],
+      handler: turnOnHandler
+    },
+    turnOff: {
+      description: "Выключает насос системы полива.",
+      parameters: [],
+      handler: turnOffHandler
+    },
+    waterVolume: {
+      description: "Запускает полив заданным объемом воды (1-65535 мл).",
+      parameters: [
+        { name: "volume", type: "number", description: "Объем воды в миллилитрах (1-65535)", required: true }
+      ],
+      handler: waterVolumeHandler
+    },
+    getStatus: {
+      description: "Получает текущий статус системы полива, включая состояние насоса и статистику по объемам.",
+      parameters: [],
+      handler: getStatusHandler
+    }
+  }
 };

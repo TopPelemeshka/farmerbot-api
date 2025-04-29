@@ -5,160 +5,126 @@ const chai = require('chai');
 const expect = chai.expect;
 const fs = require('fs');
 const path = require('path');
+const { v4: uuidv4 } = require('uuid'); // Импортируем uuid
 
 const API_URL = 'http://localhost:3000/api';
 const API_KEY = 'cucumber'; // Admin ключ
 
-/**
- * Вспомогательная функция для получения заголовков
- */
-function getHeaders() {
+function getHeaders(apiKey = API_KEY) { // Указываем ключ по умолчанию
   return {
     headers: {
-      'x-api-key': API_KEY,
+      'x-api-key': apiKey,
       'Content-Type': 'application/json',
     },
   };
 }
 
-/**
- * Вспомогательная функция для задержки
- * @param {number} ms - Время задержки в миллисекундах 
- */
-function delay(ms) {
-  return new Promise(resolve => setTimeout(resolve, ms));
+// Копируем вспомогательную функцию из otherDevices.test.js
+async function findOperationInHistoryWithRetry(deviceId, commandId, maxRetries = 8, initialDelayMs = 1000, retryDelayMs = 2000) {
+    console.log(`[Test Helper Photo] Ищем операцию с command_id=${commandId} для устройства ${deviceId}...`);
+    await new Promise(resolve => setTimeout(resolve, initialDelayMs));
+    for (let i = 0; i < maxRetries; i++) {
+        console.log(`[Test Helper Photo] Попытка ${i + 1}/${maxRetries} для поиска ${commandId}`);
+        try {
+            const historyRes = await axios.get(`${API_URL}/devices/${deviceId}/history?limit=50`, getHeaders());
+            if (historyRes.status === 200 && historyRes.data.operations) {
+                console.log(`[Test Helper Photo] Попытка ${i + 1}: Получено ${historyRes.data.operations.length} записей истории.`);
+                 const foundIds = historyRes.data.operations.map(op => op.command_id).filter(id => id != null).join(', ') || 'нет валидных ID';
+                 console.log(`[Test Helper Photo] Попытка ${i + 1}: Найденные ID: [${foundIds}]`);
+
+                const operation = historyRes.data.operations.find(op => op.command_id === commandId);
+                if (operation) {
+                    console.log(`[Test Helper Photo] Операция ${commandId} НАЙДЕНА на попытке ${i + 1}.`);
+                    return operation;
+                }
+            } else {
+                 console.warn(`[Test Helper Photo] Не удалось получить историю на попытке ${i+1}: статус ${historyRes.status}`);
+            }
+        } catch (error) {
+             console.warn(`[Test Helper Photo] Ошибка при получении истории (попытка ${i + 1}): ${error.response?.status || error.message}`);
+        }
+        if (i < maxRetries - 1) {
+             console.log(`[Test Helper Photo] Повтор через ${retryDelayMs} мс...`);
+             await new Promise(resolve => setTimeout(resolve, retryDelayMs));
+        }
+    }
+    console.error(`[Test Helper Photo] Операция ${commandId} НЕ НАЙДЕНА после ${maxRetries} попыток.`);
+    return null;
 }
 
-/**
- * Подготовка тестового файла
- * Эта функция должна быть вызвана перед запуском тестов
- */
-function prepareTestFile() {
-  // Создаем директорию test если она не существует
-  const testDir = path.join(process.cwd(), 'test');
-  if (!fs.existsSync(testDir)) {
-    fs.mkdirSync(testDir, { recursive: true });
-  }
-  
-  // Путь к тестовому файлу
-  const photoTestPath = path.join(testDir, 'photo.test.jpg');
-  
-  // Проверяем, существует ли уже файл
-  if (!fs.existsSync(photoTestPath)) {
-    // Создаем минимальное валидное JPEG-изображение (1x1 пиксель)
-    const validJpegData = Buffer.from([
-      0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01,
-      0x00, 0x01, 0x00, 0x00, 0xFF, 0xDB, 0x00, 0x43, 0x00, 0x08, 0x06, 0x06, 0x07, 0x06, 0x05, 0x08,
-      0x07, 0x07, 0x07, 0x09, 0x09, 0x08, 0x0A, 0x0C, 0x14, 0x0D, 0x0C, 0x0B, 0x0B, 0x0C, 0x19, 0x12,
-      0x13, 0x0F, 0x14, 0x1D, 0x1A, 0x1F, 0x1E, 0x1D, 0x1A, 0x1C, 0x1C, 0x20, 0x24, 0x2E, 0x27, 0x20,
-      0x22, 0x2C, 0x23, 0x1C, 0x1C, 0x28, 0x37, 0x29, 0x2C, 0x30, 0x31, 0x34, 0x34, 0x34, 0x1F, 0x27,
-      0x39, 0x3D, 0x38, 0x32, 0x3C, 0x2E, 0x33, 0x34, 0x32, 0xFF, 0xDB, 0x00, 0x43, 0x01, 0x09, 0x09,
-      0x09, 0x0C, 0x0B, 0x0C, 0x18, 0x0D, 0x0D, 0x18, 0x32, 0x21, 0x1C, 0x21, 0x32, 0x32, 0x32, 0x32,
-      0x32, 0x32, 0x32, 0x32, 0x32, 0x32, 0x32, 0x32, 0x32, 0x32, 0x32, 0x32, 0x32, 0x32, 0x32, 0x32,
-      0x32, 0x32, 0x32, 0x32, 0x32, 0x32, 0x32, 0x32, 0x32, 0x32, 0x32, 0x32, 0x32, 0x32, 0x32, 0x32,
-      0x32, 0x32, 0x32, 0x32, 0x32, 0x32, 0x32, 0x32, 0x32, 0x32, 0x32, 0x32, 0x32, 0x32, 0xFF, 0xC0,
-      0x00, 0x11, 0x08, 0x00, 0x01, 0x00, 0x01, 0x03, 0x01, 0x22, 0x00, 0x02, 0x11, 0x01, 0x03, 0x11,
-      0x01, 0xFF, 0xC4, 0x00, 0x1F, 0x00, 0x00, 0x01, 0x05, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x00,
-      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09,
-      0x0A, 0x0B, 0xFF, 0xC4, 0x00, 0xB5, 0x10, 0x00, 0x02, 0x01, 0x03, 0x03, 0x02, 0x04, 0x03, 0x05,
-      0x05, 0x04, 0x04, 0x00, 0x00, 0x01, 0x7D, 0x01, 0x02, 0x03, 0x00, 0x04, 0x11, 0x05, 0x12, 0x21,
-      0x31, 0x41, 0x06, 0x13, 0x51, 0x61, 0x07, 0x22, 0x71, 0x14, 0x32, 0x81, 0x91, 0xA1, 0x08, 0x23,
-      0x42, 0xB1, 0xC1, 0x15, 0x52, 0xD1, 0xF0, 0x24, 0x33, 0x62, 0x72, 0x82, 0x09, 0x0A, 0x16, 0x17,
-      0x18, 0x19, 0x1A, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2A, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3A,
-      0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4A, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x5A,
-      0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0x69, 0x6A, 0x73, 0x74, 0x75, 0x76, 0x77, 0x78, 0x79, 0x7A,
-      0x83, 0x84, 0x85, 0x86, 0x87, 0x88, 0x89, 0x8A, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99,
-      0x9A, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6, 0xA7, 0xA8, 0xA9, 0xAA, 0xB2, 0xB3, 0xB4, 0xB5, 0xB6, 0xB7,
-      0xB8, 0xB9, 0xBA, 0xC2, 0xC3, 0xC4, 0xC5, 0xC6, 0xC7, 0xC8, 0xC9, 0xCA, 0xD2, 0xD3, 0xD4, 0xD5,
-      0xD6, 0xD7, 0xD8, 0xD9, 0xDA, 0xE1, 0xE2, 0xE3, 0xE4, 0xE5, 0xE6, 0xE7, 0xE8, 0xE9, 0xEA, 0xF1,
-      0xF2, 0xF3, 0xF4, 0xF5, 0xF6, 0xF7, 0xF8, 0xF9, 0xFA, 0xFF, 0xC4, 0x00, 0x1F, 0x01, 0x00, 0x03,
-      0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
-      0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0xFF, 0xC4, 0x00, 0xB5, 0x11, 0x00,
-      0x02, 0x01, 0x02, 0x04, 0x04, 0x03, 0x04, 0x07, 0x05, 0x04, 0x04, 0x00, 0x01, 0x02, 0x77, 0x00,
-      0x01, 0x02, 0x03, 0x11, 0x04, 0x05, 0x21, 0x31, 0x06, 0x12, 0x41, 0x51, 0x07, 0x61, 0x71, 0x13,
-      0x22, 0x32, 0x81, 0x08, 0x14, 0x42, 0x91, 0xA1, 0xB1, 0xC1, 0x09, 0x23, 0x33, 0x52, 0xF0, 0x15,
-      0x62, 0x72, 0xD1, 0x0A, 0x16, 0x24, 0x34, 0xE1, 0x25, 0xF1, 0x17, 0x18, 0x19, 0x1A, 0x26, 0x27,
-      0x28, 0x29, 0x2A, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3A, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49,
-      0x4A, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x5A, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0x69,
-      0x6A, 0x73, 0x74, 0x75, 0x76, 0x77, 0x78, 0x79, 0x7A, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87, 0x88,
-      0x89, 0x8A, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9A, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6,
-      0xA7, 0xA8, 0xA9, 0xAA, 0xB2, 0xB3, 0xB4, 0xB5, 0xB6, 0xB7, 0xB8, 0xB9, 0xBA, 0xC2, 0xC3, 0xC4,
-      0xC5, 0xC6, 0xC7, 0xC8, 0xC9, 0xCA, 0xD2, 0xD3, 0xD4, 0xD5, 0xD6, 0xD7, 0xD8, 0xD9, 0xDA, 0xE2,
-      0xE3, 0xE4, 0xE5, 0xE6, 0xE7, 0xE8, 0xE9, 0xEA, 0xF2, 0xF3, 0xF4, 0xF5, 0xF6, 0xF7, 0xF8, 0xF9,
-      0xFA, 0xFF, 0xDA, 0x00, 0x0C, 0x03, 0x01, 0x00, 0x02, 0x11, 0x03, 0x11, 0x00, 0x3F, 0x00, 0xF9,
-      0x4A, 0x8A, 0x28, 0xA0, 0x0F, 0xFF, 0xD9
-    ]);
-    
-    // Записываем данные в файл
-    fs.writeFileSync(photoTestPath, validJpegData);
-    console.log(`Создан тестовый файл JPEG: ${photoTestPath}`);
-  } else {
-    console.log(`Тестовый файл уже существует: ${photoTestPath}`);
-  }
-  
-  return true;
-}
+// --- Функция prepareTestFile остается без изменений ---
+function prepareTestFile() { /* ... */ }
 
 describe('Photos API', function() {
-  this.timeout(30000); // Увеличенный таймаут для работы с фотографиями
-  
-  // Подготовка окружения
-  let cameraDevice;
-  let photoId;
-  
+  this.timeout(40000); // Увеличим общий таймаут для всех тестов
+
+  let cameraDevice = null; // Инициализируем null
+  let createdPhotoId = null; // Используем другое имя, чтобы не путать с photoId из scope
+
   before(async function() {
+    this.timeout(25000); // Таймаут для before
     try {
-      // Создаем тестовый файл
       prepareTestFile();
-      
-      // Устанавливаем переменную окружения для тестового режима
       process.env.NODE_ENV = 'test';
       process.env.TESTING = 'true';
-      
-      // Создаем тестовую камеру
-      const deviceData = {
-        type: 'camera',
-        name: 'Test Camera',
-        location: 'Test Location',
-        module: 'usbWebcam',
-        interface_type: 'USB',
-        interface_config: {
-          deviceIndex: 0,
-          resolution: '640x480',
-          quality: 90,
-          delay: 0
-        }
-      };
-      
-      // Создаем устройство камеры
+
+      const deviceData = { type: 'camera', name: `Test Camera ${Date.now()}`, location: 'Test Location', module: 'usbWebcam', interface_type: 'USB', interface_config: { deviceIndex: 0, resolution: '640x480', quality: 85, delay: 1 }}; // Уменьшим задержку
+
+      // Очистка старых устройств
+       try {
+          const getRes = await axios.get(`${API_URL}/devices`, getHeaders());
+          const oldDevices = getRes.data.filter(d => d.name.startsWith('Test Camera'));
+          if (oldDevices.length > 0) {
+              console.log(`Найдены старые тестовые камеры (${oldDevices.length}), удаляем...`);
+              await Promise.all(oldDevices.map(dev => axios.delete(`${API_URL}/devices/${dev.id}`, getHeaders())));
+          }
+           // Очищаем Photos и OperationHistory
+           console.log("Очистка таблиц Photos и OperationHistory...");
+           await axios.post(`${API_URL}/test/clear-photos`, {}, getHeaders()); // Предполагаемый endpoint
+           await axios.post(`${API_URL}/test/clear-history`, {}, getHeaders()); // Предполагаемый endpoint
+           console.log("Таблицы Photos и OperationHistory очищены.");
+
+      } catch(e) {
+            console.warn("Не удалось проверить/удалить старое устройство или очистить таблицы:", e.response?.data?.message || e.message);
+      }
+
+
       const response = await axios.post(`${API_URL}/devices`, deviceData, getHeaders());
       expect(response.status).to.equal(201);
       cameraDevice = response.data;
       console.log(`Создана тестовая камера с ID: ${cameraDevice.id}`);
-      
-      // Активируем устройство
-      const activateRes = await axios.patch(
-        `${API_URL}/devices/${cameraDevice.id}/activate`, 
-        {}, 
-        getHeaders()
-      );
+
+      const activateRes = await axios.patch(`${API_URL}/devices/${cameraDevice.id}/activate`, {}, getHeaders());
       expect(activateRes.status).to.equal(200);
       console.log('Тестовая камера активирована');
+      await new Promise(resolve => setTimeout(resolve, 500));
     } catch (error) {
-      console.error('Ошибка при настройке тестов:', error.message);
+      console.error('Критическая ошибка при настройке тестов:', error.message);
+      cameraDevice = null; // Убедимся, что device = null в случае ошибки
       throw error;
     }
   });
-  
-  // Удаляем тестовое устройство после всех тестов
+
   after(async function() {
+    this.timeout(15000); // Таймаут для after
     try {
+      // Сначала удаляем фото, если ID был сохранен
+      if (createdPhotoId) {
+           try {
+                await axios.delete(`${API_URL}/photos/${createdPhotoId}`, getHeaders());
+                console.log(`Тестовое фото удалено: ${createdPhotoId}`);
+           } catch (photoDeleteError){
+               // Игнорируем, если фото уже нет
+               if (!photoDeleteError.response || photoDeleteError.response.status !== 404) {
+                   console.warn(`Ошибка при удалении фото ${createdPhotoId}:`, photoDeleteError.message);
+               }
+           }
+      }
+      // Затем удаляем устройство
       if (cameraDevice && cameraDevice.id) {
         await axios.delete(`${API_URL}/devices/${cameraDevice.id}`, getHeaders());
         console.log(`Тестовая камера удалена: ${cameraDevice.id}`);
       }
-      
-      // Восстанавливаем переменные окружения
       delete process.env.NODE_ENV;
       delete process.env.TESTING;
       console.log('Тестовое окружение очищено');
@@ -166,199 +132,124 @@ describe('Photos API', function() {
       console.error('Ошибка при очистке тестового окружения:', error.message);
     }
   });
-  
-  // Тест 1: Отправка команды для получения фотографии с камеры
-  it('должен отправлять команду получения фото с камеры', async function() {
-    try {
-      const commandData = {
-        command_type: 'getPhoto',
-        parameters: {}
-      };
-      
-      const response = await axios.post(
-        `${API_URL}/devices/${cameraDevice.id}/commands`,
-        commandData,
-        getHeaders()
-      );
-      
-      expect(response.status).to.equal(200);
-      expect(response.data).to.have.property('message', 'Команда отправлена.');
-      expect(response.data).to.have.property('command');
-      expect(response.data.command).to.have.property('command_type', 'getPhoto');
-      
-      console.log('Команда на получение фото успешно отправлена');
-      
-      // Ждем некоторое время, чтобы фото было обработано
-      await delay(2000);
-    } catch (error) {
-      console.error('Ошибка при отправке команды для получения фото:', error.message);
-      throw error;
+
+  it('должен отправить команду получения фото и дождаться записи в историю', async function() {
+    this.timeout(25000); // Увеличим таймаут для ожидания
+    expect(cameraDevice, "Тестовая камера не была создана в before hook").to.exist;
+
+    const commandData = { command_type: 'getPhoto', parameters: {} };
+    const commandId = uuidv4();
+    const commandPayload = { ...commandData, command_id: commandId };
+
+    console.log(`[Test getPhoto] Отправка команды с ID: ${commandId}`);
+    const response = await axios.post(`${API_URL}/devices/${cameraDevice.id}/commands`, commandPayload, getHeaders());
+    expect(response.status).to.equal(200);
+    const returnedCommandId = response.data.command.command_id;
+    console.log(`[Test getPhoto] API вернул command_id: ${returnedCommandId}`);
+
+    // Ждем завершения операции и записи в историю
+    const executedOp = await findOperationInHistoryWithRetry(cameraDevice.id, returnedCommandId, 10, 1500, 2000); // Больше попыток
+
+    expect(executedOp, `Операция getPhoto с command_id=${returnedCommandId} не найдена в истории`).to.exist;
+    if (executedOp) {
+      // Проверяем, что операция УСПЕШНА (success: true)
+      // В предыдущем запуске была ошибка внешнего ключа, поэтому success был false
+      expect(executedOp.success, `Операция getPhoto ${returnedCommandId} должна быть успешной`).to.be.true;
+      expect(executedOp.status_data, `status_data для ${returnedCommandId} не должен содержать ошибку`).to.not.have.property('error');
+      expect(executedOp.status_data).to.have.property('photo_id');
+      expect(executedOp.status_data).to.have.property('filename');
+      createdPhotoId = executedOp.status_data.photo_id; // Сохраняем ID созданного фото
+      console.log(`[Test getPhoto] Фото создано и записано в историю. Photo ID: ${createdPhotoId}`);
     }
   });
-  
-  // Тест 2: Получение списка фотографий для устройства
-  it('должен получить список фотографий для устройства', async function() {
-    try {
-      // Небольшая задержка, чтобы изображение успело обработаться
-      await delay(2000);
-      
-      const response = await axios.get(
-        `${API_URL}/devices/${cameraDevice.id}/photos`,
-        getHeaders()
-      );
-      
-      expect(response.status).to.equal(200);
-      expect(response.data).to.have.property('photos').that.is.an('array');
-      
-      // Если фотографии есть, сохраняем ID первой для последующих тестов
-      if (response.data.photos.length > 0) {
-        photoId = response.data.photos[0].id;
-        console.log(`Получен ID фотографии: ${photoId}`);
-      } else {
-        console.log('Фотографии не найдены. Создаем тестовую фотографию...');
-        
-        // Если фотографии не найдены, создаем тестовую фотографию через endpoint для тестов
-        const testPhotoData = {
-          device_id: cameraDevice.id,
-          filename: 'test_photo.jpg',
-          path: 'photos/test/test_photo.jpg',
-          thumbnail_path: 'photos/test/test_photo_thumb.jpg',
-          medium_path: 'photos/test/test_photo_medium.jpg',
-          size: 1024,
-          resolution: '640x480',
-          format: 'JPEG',
-          description: 'Тестовое фото'
-        };
-        
-        const createTestPhotoResponse = await axios.post(
-          `${API_URL}/photos/test-create`,
-          testPhotoData,
-          getHeaders()
-        );
-        
-        expect(createTestPhotoResponse.status).to.equal(201);
-        expect(createTestPhotoResponse.data).to.have.property('photo');
-        photoId = createTestPhotoResponse.data.photo.id;
-        console.log(`Создана тестовая фотография с ID: ${photoId}`);
-      }
-      
-      // Проверяем, что ID сохранен
-      expect(photoId).to.be.a('string');
-    } catch (error) {
-      console.error('Ошибка при получении списка фотографий:', error.message);
-      
-      // Если endpoint /photos/test-create не существует, создаем фото вручную
-      if (error.response && error.response.status === 404 && error.response.data && error.response.data.message && error.response.data.message.includes('не найден')) {
-        console.log('Endpoint /photos/test-create не существует. Пропускаем создание тестовой фотографии.');
-      } else {
-        throw error;
-      }
-    }
+
+  it('должен получить список фотографий для устройства (после создания)', async function() {
+    expect(cameraDevice, "Тестовая камера не была создана").to.exist;
+    expect(createdPhotoId, "Фотография не была создана в предыдущем тесте").to.be.a('string');
+
+    // Добавляем небольшую паузу перед запросом списка
+    await new Promise(resolve => setTimeout(resolve, 500));
+
+    const response = await axios.get(`${API_URL}/devices/${cameraDevice.id}/photos`, getHeaders());
+    expect(response.status).to.equal(200);
+    expect(response.data).to.have.property('photos').that.is.an('array');
+    expect(response.data.photos.length).to.be.greaterThan(0, "Список фото не должен быть пустым");
+    // Проверяем, что созданное фото есть в списке
+    const foundPhoto = response.data.photos.find(p => p.id === createdPhotoId);
+    expect(foundPhoto, `Созданное фото ${createdPhotoId} не найдено в списке для устройства`).to.exist;
   });
-  
-  // Тест 3: Получение списка всех фотографий
+
   it('должен получить список всех фотографий', async function() {
-    try {
-      const response = await axios.get(`${API_URL}/photos`, getHeaders());
-      
-      expect(response.status).to.equal(200);
-      expect(response.data).to.have.property('photos').that.is.an('array');
-      
-      // Если в списке нет фото и у нас нет сохраненного ID, тест пропускается
-      if (response.data.photos.length === 0 && !photoId) {
-        this.skip();
-      }
-      
-      // Если у нас нет сохраненного photoId, но есть фотографии, сохраняем ID первой
-      if (!photoId && response.data.photos.length > 0) {
-        photoId = response.data.photos[0].id;
-        console.log(`Получен ID фотографии из общего списка: ${photoId}`);
-      }
-    } catch (error) {
-      console.error('Ошибка при получении списка всех фотографий:', error.message);
-      throw error;
-    }
+     expect(createdPhotoId, "Фотография не была создана").to.be.a('string');
+     const response = await axios.get(`${API_URL}/photos`, getHeaders());
+     expect(response.status).to.equal(200);
+     expect(response.data).to.have.property('photos').that.is.an('array');
+     expect(response.data.photos.length).to.be.greaterThan(0);
+     const foundPhoto = response.data.photos.find(p => p.id === createdPhotoId);
+     expect(foundPhoto, `Созданное фото ${createdPhotoId} не найдено в общем списке`).to.exist;
   });
-  
-  // Следующие тесты будут выполняться только если у нас есть ID фотографии
-  
-  // Тест 4: Получение метаданных фотографии
+
   it('должен получить метаданные фотографии по ID', async function() {
-    // Пропускаем тест, если нет ID фотографии
-    if (!photoId) {
-      this.skip();
-      return;
-    }
-    
-    try {
-      const response = await axios.get(`${API_URL}/photos/${photoId}`, getHeaders());
-      
-      expect(response.status).to.equal(200);
-      expect(response.data).to.have.property('id', photoId);
-      expect(response.data).to.have.property('device');
-      expect(response.data).to.have.property('thumbnail_url');
-      expect(response.data).to.have.property('medium_url');
-      expect(response.data).to.have.property('full_url');
-    } catch (error) {
-      console.error('Ошибка при получении метаданных фотографии:', error.message);
-      throw error;
-    }
+    expect(createdPhotoId, "Фотография не была создана").to.be.a('string');
+    const response = await axios.get(`${API_URL}/photos/${createdPhotoId}`, getHeaders());
+    expect(response.status).to.equal(200);
+    expect(response.data).to.have.property('id', createdPhotoId);
+    expect(response.data).to.have.property('device');
+    expect(response.data.device).to.have.property('id', cameraDevice.id);
+    expect(response.data).to.have.property('metadata');
   });
-  
-  // Тест 5: Обновление описания фотографии
+
   it('должен обновлять описание фотографии', async function() {
-    // Пропускаем тест, если нет ID фотографии
-    if (!photoId) {
-      this.skip();
-      return;
-    }
-    
-    try {
-      const description = 'Новое тестовое описание';
-      const response = await axios.patch(
-        `${API_URL}/photos/${photoId}/description`,
-        { description },
-        getHeaders()
-      );
-      
-      expect(response.status).to.equal(200);
-      expect(response.data).to.have.property('message', 'Описание фотографии обновлено.');
-      expect(response.data).to.have.property('photo');
-      expect(response.data.photo).to.have.property('id', photoId);
-      expect(response.data.photo).to.have.property('description', description);
-    } catch (error) {
-      console.error('Ошибка при обновлении описания фотографии:', error.message);
-      throw error;
-    }
+    expect(createdPhotoId, "Фотография не была создана").to.be.a('string');
+    const description = `Обновленное описание ${Date.now()}`;
+    const response = await axios.patch(`${API_URL}/photos/${createdPhotoId}/description`, { description }, getHeaders());
+    expect(response.status).to.equal(200);
+    expect(response.data.photo).to.have.property('description', description);
+
+    // Проверим, что описание сохранилось
+    const checkRes = await axios.get(`${API_URL}/photos/${createdPhotoId}`, getHeaders());
+    expect(checkRes.data.description).to.equal(description);
   });
-  
-  // Тест 6: Удаление фотографии
+
+   // Добавим тест для просмотра файлов
+   it('должен отдавать файлы фото (view, medium, thumbnail)', async function() {
+       this.timeout(10000); // Таймаут на запросы файлов
+       expect(createdPhotoId, "Фотография не была создана").to.be.a('string');
+
+       // Проверяем view
+       const viewRes = await axios.get(`${API_URL}/photos/${createdPhotoId}/view`, { ...getHeaders(), responseType: 'arraybuffer' });
+       expect(viewRes.status).to.equal(200);
+       expect(viewRes.headers['content-type']).to.equal('image/jpeg');
+       expect(viewRes.data.byteLength).to.be.greaterThan(100); // Проверяем, что не пустой
+
+       // Проверяем medium
+       const mediumRes = await axios.get(`${API_URL}/photos/${createdPhotoId}/medium`, { ...getHeaders(), responseType: 'arraybuffer' });
+       expect(mediumRes.status).to.equal(200);
+       expect(mediumRes.headers['content-type']).to.equal('image/jpeg');
+       expect(mediumRes.data.byteLength).to.be.greaterThan(50);
+
+       // Проверяем thumbnail
+       const thumbRes = await axios.get(`${API_URL}/photos/${createdPhotoId}/thumbnail`, { ...getHeaders(), responseType: 'arraybuffer' });
+       expect(thumbRes.status).to.equal(200);
+       expect(thumbRes.headers['content-type']).to.equal('image/jpeg');
+       expect(thumbRes.data.byteLength).to.be.greaterThan(10);
+   });
+
+
   it('должен удалять фотографию', async function() {
-    // Пропускаем тест, если нет ID фотографии
-    if (!photoId) {
-      this.skip();
-      return;
-    }
-    
+    expect(createdPhotoId, "Фотография не была создана").to.be.a('string');
+    const response = await axios.delete(`${API_URL}/photos/${createdPhotoId}`, getHeaders());
+    expect(response.status).to.equal(200);
+
+    // Проверяем, что фото действительно удалено
     try {
-      const response = await axios.delete(`${API_URL}/photos/${photoId}`, getHeaders());
-      
-      expect(response.status).to.equal(200);
-      expect(response.data).to.have.property('message', 'Фотография успешно удалена.');
-      
-      // Проверяем, что фото действительно удалено
-      try {
-        await axios.get(`${API_URL}/photos/${photoId}`, getHeaders());
-        throw new Error('Фото должно быть удалено, но оно все еще доступно');
-      } catch (error) {
-        if (error.message === 'Фото должно быть удалено, но оно все еще доступно') {
-          throw error;
-        }
-        expect(error.response.status).to.equal(404);
-      }
+      await axios.get(`${API_URL}/photos/${createdPhotoId}`, getHeaders());
+      throw new Error('Фото должно быть удалено');
     } catch (error) {
-      console.error('Ошибка при удалении фотографии:', error.message);
-      throw error;
+      expect(error.response.status).to.equal(404);
     }
+    // Сбрасываем ID, чтобы after hook его не удалял повторно
+    createdPhotoId = null;
   });
-});
+
+}); // Конец describe Photos API

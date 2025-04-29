@@ -5,10 +5,9 @@ const Command = require('../models/command');
 const Schedule = require('../models/schedule'); // <-- обязательно подключаем
 const { sendCommand } = require('../producers/sendCommand');
 const { v4: uuidv4 } = require('uuid');
-const commandsConfig = require('../config/commands');
 const interfacesConfig = require('../config/interfaces'); // Импортируем конфигурацию интерфейсов
 const logger = require('../utils/logger'); // Импортируем логгер
-const loadAllowedModules = require('../utils/loadModules');
+const { loadAllowedModules, allModulesMetadata } = require('../utils/loadModules');
 const { isTestMode } = require('../utils/testMode');
 
 /**
@@ -258,59 +257,6 @@ const deleteDevice = async (req, res) => {
   }
 };
 
-/**
- * Отправка команды устройству
- */
-const sendDeviceCommand = async (req, res) => {
-  try {
-    const { id } = req.params; // ID устройства
-    const { command_type, parameters } = req.body;
-
-    // Проверка существования устройства
-    const device = await Device.findByPk(id);
-    if (!device) {
-      logger.warn(`Попытка отправить команду для несуществующего устройства: ID=${id}`);
-      return res.status(404).json({ message: 'Устройство не найдено.' });
-    }
-
-    // Проверка допустимости команды для типа устройства
-    // Пропускаем валидацию команды для типа 'other'
-    if (device.type !== 'other') {
-      // Проверка допустимости команды для стандартного типа устройства
-      const allowedCommands = commandsConfig[device.type]?.commands || [];
-      if (!allowedCommands.includes(command_type)) {
-        logger.warn(`Недопустимая команда "${command_type}" для устройства типа "${device.type}" (ID=${id})`);
-        return res.status(400).json({
-          message: `Команда "${command_type}" недопустима для устройства типа "${device.type}".`
-        });
-      }
-    }
-
-    // Создание записи команды в базе данных
-    const command = await Command.create({
-      command_id: uuidv4(),
-      device_id: device.id,
-      command_type,
-      parameters,
-      status: 'queued',
-    });
-
-    // Отправка команды в очередь RabbitMQ
-    await sendCommand({
-      command_id: command.command_id,
-      device_id: device.id,
-      command_type,
-      parameters,
-      timestamp: new Date().toISOString(),
-    });
-
-    logger.info(`Команда "${command_type}" отправлена устройству ID=${id} с параметрами: ${JSON.stringify(parameters)}`);
-    res.status(200).json({ message: 'Команда отправлена.', command });
-  } catch (error) {
-    logger.error(`Ошибка при отправке команды устройству ID=${req.params.id}: ${error.message}`);
-    res.status(500).json({ message: 'Внутренняя ошибка сервера.' });
-  }
-};
 
 /**
  * Активация устройства
@@ -371,21 +317,6 @@ const deactivateDevice = async (req, res) => {
 };
 
 /**
- * Получение словаря доступных модулей для каждого типа устройства.
- */
-const getModules = async (req, res) => {
-  try {
-    // Используем готовую утилиту загрузки
-    const modulesMap = loadAllowedModules(); // { sensor: ['moduleA','moduleB'], camera: [...], ... }
-    logger.info('Возвращаем список доступных модулей.');
-    res.json(modulesMap);
-  } catch (error) {
-    logger.error(`Ошибка при получении списка модулей: ${error.message}`);
-    res.status(500).json({ message: 'Внутренняя ошибка сервера.' });
-  }
-};
-
-/**
  * Получение доступных интерфейсов подключения устройств
  */
 const getInterfaces = async (req, res) => {
@@ -399,13 +330,138 @@ const getInterfaces = async (req, res) => {
   }
 };
 
+/**
+ * Получение доступных команд для конкретного устройства
+ */
+const getDeviceAvailableCommands = async (req, res) => {
+  const { id } = req.params;
+  try {
+    const device = await Device.findByPk(id);
+    if (!device) {
+      logger.warn(`Запрос доступных команд для несуществующего устройства: ID=${id}`);
+      return res.status(404).json({ message: 'Устройство не найдено.' });
+    }
+
+    const { type, module } = device;
+
+    // Получаем метаданные для конкретного модуля
+    const moduleMeta = allModulesMetadata[type]?.[module];
+
+    if (!moduleMeta || !moduleMeta.commands) {
+      logger.warn(`Метаданные команд не найдены для модуля ${type}/${module}`);
+      return res.status(404).json({ message: `Команды для модуля ${module} не найдены.` });
+    }
+
+    // Возвращаем команды с описаниями и параметрами
+    res.status(200).json(moduleMeta.commands);
+
+  } catch (error) {
+    logger.error(`Ошибка при получении доступных команд для устройства ID=${id}: ${error.message}`);
+    res.status(500).json({ message: 'Внутренняя ошибка сервера.' });
+  }
+};
+
+/**
+ * Получение определений всех модулей и их команд
+ */
+const getAllModuleDefinitions = async (req, res) => {
+  try {
+    // allModulesMetadata уже загружены при старте
+    logger.info('Возвращаем определения всех модулей и их команд.');
+    res.status(200).json(allModulesMetadata);
+  } catch (error) {
+    logger.error(`Ошибка при получении определений модулей: ${error.message}`);
+    res.status(500).json({ message: 'Внутренняя ошибка сервера.' });
+  }
+};
+
+
+/**
+ * Отправка команды устройству (исправленная версия)
+ */
+const sendDeviceCommand = async (req, res) => {
+  try {
+    const { id } = req.params; // ID устройства
+    const { command_type, parameters } = req.body;
+
+    // Проверка существования устройства
+    const device = await Device.findByPk(id);
+    if (!device) {
+      logger.warn(`Попытка отправить команду для несуществующего устройства: ID=${id}`);
+      return res.status(404).json({ message: 'Устройство не найдено.' });
+    }
+
+    // ---- НАЧАЛО ИЗМЕНЕНИЙ ----
+    // УДАЛЕНА ПРОВЕРКА КОМАНДЫ ЗДЕСЬ (перенесена в commandConsumer)
+    // if (device.type !== 'other') {
+    //   const allowedCommands = commandsConfig[device.type]?.commands || []; // <-- ОШИБКА БЫЛА ЗДЕСЬ
+    //   if (!allowedCommands.includes(command_type)) {
+    //     logger.warn(`Недопустимая команда "${command_type}" для устройства типа "${device.type}" (ID=${id})`);
+    //     return res.status(400).json({
+    //       message: `Команда "${command_type}" недопустима для устройства типа "${device.type}".`
+    //     });
+    //   }
+    // }
+    // ---- КОНЕЦ ИЗМЕНЕНИЙ ----
+
+    // Создание записи команды в базе данных
+    const command = await Command.create({
+      command_id: uuidv4(),
+      device_id: device.id,
+      command_type,
+      parameters,
+      status: 'queued',
+    });
+
+    // Отправка команды в очередь RabbitMQ
+    await sendCommand({ // sendCommand из producers/sendCommand.js
+      command_id: command.command_id,
+      device_id: device.id,
+      command_type,
+      parameters,
+      timestamp: new Date().toISOString(),
+    });
+
+    logger.info(`Команда "${command_type}" отправлена устройству ID=${id} с параметрами: ${JSON.stringify(parameters)}`);
+    res.status(200).json({ message: 'Команда отправлена.', command });
+  } catch (error) {
+    logger.error(`Ошибка при отправке команды устройству ID=${req.params.id}: ${error.message}`);
+    // Добавляем вывод стека ошибки для лучшей диагностики
+    logger.error(error.stack);
+    res.status(500).json({ message: 'Внутренняя ошибка сервера.' });
+  }
+};
+
+
+/**
+ * Получение словаря доступных модулей для каждого типа устройства (исправленная версия).
+ * Этот метод теперь возвращает только имена модулей для обратной совместимости.
+ * Для получения полных определений используйте /modules/definitions.
+ */
+const getModules = async (req, res) => {
+  try {
+    // Используем loadAllowedModules, которая теперь берет данные из кэша allModulesMetadata
+    const modulesMap = loadAllowedModules();
+    logger.info('Возвращаем список имен доступных модулей.');
+    res.json(modulesMap);
+  } catch (error) {
+    logger.error(`Ошибка при получении списка модулей: ${error.message}`);
+     // Добавляем вывод стека ошибки
+    logger.error(error.stack);
+    res.status(500).json({ message: 'Внутренняя ошибка сервера.' });
+  }
+};
+
+
 module.exports = {
   getAllDevices,
   createDevice,
   deleteDevice,
-  sendDeviceCommand,
+  sendDeviceCommand, // Исправленная функция
   activateDevice,
   deactivateDevice,
-  getModules,
-  getInterfaces, // Добавляем новый метод
+  getModules, // Исправленная функция
+  getInterfaces,
+  getDeviceAvailableCommands,
+  getAllModuleDefinitions,
 };
