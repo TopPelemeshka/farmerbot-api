@@ -17,6 +17,7 @@ const { authenticate} = require('./middlewares/authenticate');
 const errorHandler = require('./middlewares/errorHandler'); // Импорт обработчика ошибок
 const logger = require('./utils/logger'); // Импорт логгера
 const storageRoutes = require('./routes/storage');
+const scenarioRoutes = require('./routes/scenarios');
 require('dotenv').config();
 
 const app = express();
@@ -55,6 +56,7 @@ app.use('/api/devices', deviceRoutes);
 app.use('/api/statistics', statisticsRoutes);
 app.use('/api/photos', photosRoutes);
 app.use('/api/storage', storageRoutes);
+app.use('/api/scenarios', scenarioRoutes);
 
 // Централизованный обработчик ошибок (должен быть подключён после всех маршрутов)
 app.use(errorHandler);
@@ -70,6 +72,7 @@ const startServer = async () => {
 
     logger.info('[app] Запрос на синхронизацию схемы базы данных.');
     await sequelize.sync({ alter: true });
+    logger.info('[app] Синхронизация схемы БД завершена.');
 
     const PORT = process.env.PORT || 3000;
     app.listen(PORT, () => {

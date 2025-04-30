@@ -331,7 +331,10 @@ npm run start:app
 npm run start:worker
 
 # Или одной командой, если установлен concurrently (см. package.json)
-# npm start
+npm start
+
+# Запуск автоматических тестов
+npm test
 ```
 Приложение должно запуститься и вывести логи в консоль и/или в файлы в директории `logs`.
 
@@ -393,7 +396,6 @@ curl -H "x-api-key: <ВАШ_КЛЮЧ>" http://localhost:3000/api/devices
 Откройте документацию Swagger в браузере: `http://<IP-АДРЕС_RASPBERRY_PI>:3000/api-docs` (или `http://localhost:3000/api-docs`, если доступ с самого Pi). Используйте ваши API-ключи для авторизации запросов в Swagger UI.
 
 ### 5.2. Запуск автоматических тестов
-Для запуска тестов может потребоваться отдельная тестовая база данных. Настройте её имя в `.env` при необходимости (например, `DB_NAME=farmerbot_db_test`).
 ```bash
 # Установка тестовых зависимостей (если еще не установлены)
 # npm install --save-dev mocha chai axios supertest cross-env ...

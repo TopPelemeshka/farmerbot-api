@@ -2799,6 +2799,281 @@ paths:
               example:
                 message: "Недостаточно прав для данного действия."
 
+  /api/scenarios:
+    get:
+      summary: Получить список всех сценариев
+      tags:
+        - Сценарии
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+          description: Номер страницы
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+          description: Количество элементов на странице
+      responses:
+        '200':
+          description: Список сценариев успешно получен
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total:
+                    type: integer
+                  page:
+                    type: integer
+                  limit:
+                    type: integer
+                  total_pages:
+                    type: integer
+                  scenarios:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Scenario'
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав
+
+    post:
+      summary: Создать новый сценарий
+      tags:
+        - Сценарии
+      security:
+        - ApiKeyAuth: [] # Нужны права admin или management (проверяется в authorize)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScenarioInput'
+      responses:
+        '201':
+          description: Сценарий успешно создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Scenario'
+        '400':
+          description: Ошибка валидации данных
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав
+
+  /api/scenarios/{id}:
+    get:
+      summary: Получить информацию о сценарии по ID
+      tags:
+        - Сценарии
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: ID сценария
+      responses:
+        '200':
+          description: Информация о сценарии
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Scenario'
+        '404':
+          description: Сценарий не найден
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав
+
+    put:
+      summary: Полностью обновить сценарий по ID
+      tags:
+        - Сценарии
+      security:
+        - ApiKeyAuth: [] # Нужны права admin или management
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: ID сценария
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScenarioInput' # Используем ту же схему, что и для создания
+      responses:
+        '200':
+          description: Сценарий успешно обновлен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Scenario'
+        '400':
+          description: Ошибка валидации данных
+        '404':
+          description: Сценарий не найден
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав
+
+    patch:
+      summary: Частично обновить сценарий по ID
+      tags:
+        - Сценарии
+      security:
+        - ApiKeyAuth: [] # Нужны права admin или management
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: ID сценария
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScenarioUpdate' # Схема для частичного обновления
+      responses:
+        '200':
+          description: Сценарий успешно обновлен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Scenario'
+        '400':
+          description: Ошибка валидации данных
+        '404':
+          description: Сценарий не найден
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав
+
+    delete:
+      summary: Удалить сценарий по ID
+      tags:
+        - Сценарии
+      security:
+        - ApiKeyAuth: [] # Нужны права admin или management
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: ID сценария
+      responses:
+        '200':
+          description: Сценарий успешно удален
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Сценарий успешно удален.
+        '404':
+          description: Сценарий не найден
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав
+
+  /api/scenarios/{id}/activate:
+    patch:
+      summary: Активировать сценарий
+      tags:
+        - Сценарии
+      security:
+        - ApiKeyAuth: [] # Нужны права admin или management
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: ID сценария
+      responses:
+        '200':
+          description: Сценарий активирован
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  scenario:
+                    $ref: '#/components/schemas/Scenario'
+        '404':
+          description: Сценарий не найден
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав
+
+  /api/scenarios/{id}/deactivate:
+    patch:
+      summary: Деактивировать сценарий
+      tags:
+        - Сценарии
+      security:
+        - ApiKeyAuth: [] # Нужны права admin или management
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: ID сценария
+      responses:
+        '200':
+          description: Сценарий деактивирован
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  scenario:
+                    $ref: '#/components/schemas/Scenario'
+        '404':
+          description: Сценарий не найден
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав
+
 components:
   securitySchemes:
     ApiKeyAuth:
@@ -3624,6 +3899,267 @@ components:
         - parameters
     # --- Конец новых схем ---
 
+    Scenario:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        is_active:
+          type: boolean
+        trigger_conditions:
+          $ref: '#/components/schemas/TriggerConditions'
+        action_sequence:
+          type: array
+          items:
+            $ref: '#/components/schemas/Action'
+        last_triggered_at:
+          type: string
+          format: date-time
+          nullable: true
+        last_executed_at:
+          type: string
+          format: date-time
+          nullable: true
+        execution_status:
+          type: string
+          enum: [idle, triggered, running, delayed, failed]
+        resume_at:
+           type: string
+           format: date-time
+           nullable: true
+           description: Время возобновления после задержки
+        current_action_index:
+           type: integer
+           nullable: true
+           description: Индекс текущего выполняемого действия
+        error_message:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    ScenarioInput:
+      type: object
+      required:
+        - name
+        - trigger_conditions
+        - action_sequence
+      properties:
+        name:
+          type: string
+          description: Название сценария
+        description:
+          type: string
+          nullable: true
+          description: Описание сценария
+        is_active:
+          type: boolean
+          default: false
+          description: Активен ли сценарий
+        trigger_conditions:
+          $ref: '#/components/schemas/TriggerConditions'
+        action_sequence:
+          type: array
+          items:
+            $ref: '#/components/schemas/Action'
+          minItems: 1
+
+    ScenarioUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        is_active:
+          type: boolean
+        trigger_conditions:
+          $ref: '#/components/schemas/TriggerConditions'
+        action_sequence:
+          type: array
+          items:
+            $ref: '#/components/schemas/Action'
+          minItems: 1
+
+    TriggerConditions:
+      type: object
+      description: Структура условий срабатывания сценария. Может быть либо одиночным условием, либо группой с оператором AND/OR.
+      oneOf:
+        - $ref: '#/components/schemas/ConditionGroup'
+        - $ref: '#/components/schemas/Condition'
+      example:
+        operator: "AND"
+        conditions:
+          - type: "device_data"
+            device_id: "550e8400-e29b-41d4-a716-446655440003"
+            data_field: "temperature"
+            operator: ">"
+            value: 28
+          - type: "interval"
+            interval_minutes: 15
+
+    ConditionGroup:
+       type: object
+       required:
+         - operator
+         - conditions
+       properties:
+         operator:
+           type: string
+           enum: [AND, OR]
+         conditions:
+           type: array
+           items:
+             $ref: '#/components/schemas/TriggerConditions' # Позволяет вложенность
+           minItems: 1
+
+    Condition:
+       type: object
+       required:
+         - type
+       discriminator:
+         propertyName: type
+       properties:
+         type:
+           type: string
+           enum: [device_data, time, interval]
+       oneOf:
+         - $ref: '#/components/schemas/DeviceDataCondition'
+         - $ref: '#/components/schemas/TimeCondition'
+         - $ref: '#/components/schemas/IntervalCondition'
+
+
+    DeviceDataCondition:
+      type: object
+      required:
+        - type
+        - device_id
+        - data_field
+        - operator
+        - value
+      properties:
+        type:
+          type: string
+          enum: [device_data]
+        device_id:
+          type: string
+          format: uuid
+        data_field:
+          type: string
+          description: "Путь к полю данных (напр., 'temperature', 'status.is_active')"
+        operator:
+          type: string
+          enum: ['>', '<', '>=', '<=', '==', '!=']
+        value:
+          description: "Пороговое значение (число, строка, булево)"
+          # Тип может быть разным, schema не может указать это точно
+          # type: ['number', 'string', 'boolean'] # Это не совсем валидный OpenAPI 3.0
+
+    TimeCondition:
+      type: object
+      required:
+        - type
+        - time_operator
+        - time_value
+      properties:
+        type:
+          type: string
+          enum: [time]
+        time_operator:
+          type: string
+          enum: [at, before, after]
+        time_value:
+          type: string
+          pattern: '^[0-2]\d:[0-5]\d$' # HH:MM format
+        days_of_week:
+          type: array
+          items:
+            type: integer
+            minimum: 0
+            maximum: 6
+          nullable: true
+          description: "Дни недели (0=Вс, 6=Сб), если пусто - каждый день"
+
+    IntervalCondition:
+      type: object
+      required:
+        - type
+        - interval_minutes
+      properties:
+        type:
+          type: string
+          enum: [interval]
+        interval_minutes:
+          type: integer
+          minimum: 1
+          description: "Интервал в минутах"
+
+    Action:
+      type: object
+      required:
+        - type
+      discriminator:
+        propertyName: type
+      properties:
+        type:
+          type: string
+          enum: [command, delay]
+      oneOf:
+        - $ref: '#/components/schemas/DeviceCommandAction'
+        - $ref: '#/components/schemas/DelayAction'
+      example:
+        type: "command"
+        device_id: "550e8400-e29b-41d4-a716-446655440004"
+        command_type: "turnOn"
+        parameters:
+          power: 70
+
+    DeviceCommandAction:
+      type: object
+      required:
+        - type
+        - device_id
+        - command_type
+      properties:
+        type:
+          type: string
+          enum: [command]
+        device_id:
+          type: string
+          format: uuid
+        command_type:
+          type: string
+          description: "Название команды для устройства"
+        parameters:
+          type: object
+          nullable: true
+          description: "Параметры команды"
+
+    DelayAction:
+      type: object
+      required:
+        - type
+        - duration_seconds
+      properties:
+        type:
+          type: string
+          enum: [delay]
+        duration_seconds:
+          type: integer
+          minimum: 1
+          description: "Длительность задержки в секундах"
+
 tags:
   - name: Устройства
     description: Управление устройствами (добавление, удаление, активация/деактивация, получение информации)
@@ -3645,3 +4181,5 @@ tags:
     description: Управление API-ключами и правами доступа
   - name: Авторизация
     description: Проверка прав доступа и аутентификации
+  - name: Сценарии
+    description: Управление сценариями автоматизации
