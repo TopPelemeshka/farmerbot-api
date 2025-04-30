@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const logger = require('../utils/logger');
+const { isTestMode } = require('../utils/testMode');
 
 /**
  * Загружает конфигурации интерфейсов из JSON-файлов
@@ -191,46 +192,60 @@ const saveInterfaceGlobalConfig = (interfaceType, config) => {
  */
 const validateInterfaceConfig = (interfaceType, config) => {
   const errors = [];
-  
+  logger.debug(`[validateInterfaceConfig] Проверка для ${interfaceType}. TestMode: ${isTestMode()}. Config: ${JSON.stringify(config)}`); // <-- ОТЛАДКА
+
   if (!interfacesConfig[interfaceType]) {
     errors.push(`Неизвестный тип интерфейса: ${interfaceType}`);
+    logger.warn(`[validateInterfaceConfig] Неизвестный тип интерфейса: ${interfaceType}`); // <-- ОТЛАДКА
     return errors;
   }
-  
+
   const { configFields } = interfacesConfig[interfaceType];
-  
+  logger.debug(`[validateInterfaceConfig] Поля для ${interfaceType}: ${JSON.stringify(configFields?.map(f=>f.name))}`); // <-- ОТЛАДКА
+
   if (!configFields || !Array.isArray(configFields)) {
-    return errors;
+    logger.warn(`[validateInterfaceConfig] Нет configFields для ${interfaceType}`); // <-- ОТЛАДКА
+    return errors; // Нет полей для валидации
   }
-  
+
   configFields.forEach(field => {
-    if (field.required && (!config || config[field.name] === undefined || config[field.name] === null)) {
-      errors.push(`Обязательное поле ${field.name} отсутствует в конфигурации интерфейса ${interfaceType}`);
+    logger.debug(`[validateInterfaceConfig] Проверка поля: ${field.name}, required: ${field.required}`); // <-- ОТЛАДКА
+    if (field.required && (!config || config[field.name] === undefined || config[field.name] === null || config[field.name] === '')) { // Добавили проверку на пустую строку
+      const errorMsg = `Обязательное поле ${field.name} отсутствует в конфигурации интерфейса ${interfaceType}`; // БЕЗ ТОЧКИ
+      errors.push(errorMsg);
+      logger.debug(`[validateInterfaceConfig] Добавлена ошибка: ${errorMsg}`); // <-- ОТЛАДКА
     } else if (config && config[field.name] !== undefined) {
-      // Проверка типа данных
-      if (field.type === 'number' && typeof config[field.name] !== 'number') {
-        errors.push(`Поле ${field.name} должно быть числом`);
-      } else if (field.type === 'string' && typeof config[field.name] !== 'string') {
-        errors.push(`Поле ${field.name} должно быть строкой`);
-      }
-      
-      // Проверка минимального и максимального значения для чисел
-      if (field.type === 'number') {
-        if (field.min !== undefined && config[field.name] < field.min) {
-          errors.push(`Поле ${field.name} должно быть не меньше ${field.min}`);
+       // ... (остальные проверки типа, min, max, options) ...
+        logger.debug(`[validateInterfaceConfig] Проверка типа/значения для поля ${field.name} = ${config[field.name]}`); // <-- ОТЛАДКА
+        // Проверка типа данных
+        if (field.type === 'number' && typeof config[field.name] !== 'number') {
+          errors.push(`Поле ${field.name} должно быть числом.`);
+        } else if (field.type === 'string' && typeof config[field.name] !== 'string') {
+          errors.push(`Поле ${field.name} должно быть строкой.`);
+        } else if (field.type === 'boolean' && typeof config[field.name] !== 'boolean') {
+           errors.push(`Поле ${field.name} должно быть true или false.`);
+        } else if (field.type === 'object' && (typeof config[field.name] !== 'object' || config[field.name] === null)) {
+           errors.push(`Поле ${field.name} должно быть объектом.`);
         }
-        if (field.max !== undefined && config[field.name] > field.max) {
-          errors.push(`Поле ${field.name} должно быть не больше ${field.max}`);
+
+        // Проверка минимального и максимального значения для чисел
+        if (field.type === 'number') {
+          if (field.min !== undefined && config[field.name] < field.min) {
+            errors.push(`Поле ${field.name} должно быть не меньше ${field.min}.`);
+          }
+          if (field.max !== undefined && config[field.name] > field.max) {
+            errors.push(`Поле ${field.name} должно быть не больше ${field.max}.`);
+          }
         }
-      }
-      
-      // Проверка опций для полей с ограниченным набором значений
-      if (field.options && !field.options.includes(config[field.name])) {
-        errors.push(`Значение поля ${field.name} должно быть одним из: ${field.options.join(', ')}`);
-      }
+
+        // Проверка опций для полей с ограниченным набором значений
+        if (field.options && Array.isArray(field.options) && !field.options.includes(config[field.name])) {
+          errors.push(`Значение поля ${field.name} должно быть одним из: ${field.options.join(', ')}.`);
+        }
     }
   });
-  
+
+  logger.debug(`[validateInterfaceConfig] Результат проверки для ${interfaceType}: ${JSON.stringify(errors)}`); // <-- ОТЛАДКА
   return errors;
 };
 

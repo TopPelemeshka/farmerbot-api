@@ -192,26 +192,24 @@ const createDevice = async (req, res) => {
     }
     
     // Валидация конфигурации интерфейса
-    if (interface_type && interfacesConfig.validateInterfaceConfig) {
-      // В тестовой среде делаем минимальную валидацию
-      let validationErrors = [];
-      
+    let validationErrors = []; // Инициализируем пустой массив
+    if (req.body.interface_type && interfacesConfig.validateInterfaceConfig) { // Используем req.body.interface_type
       if (!testMode) {
         validationErrors = interfacesConfig.validateInterfaceConfig(
-          interface_type, 
-          interface_config || {}
+          req.body.interface_type, // Используем req.body.interface_type
+          req.body.interface_config || {} // Используем req.body.interface_config
         );
-      } else if (interface_type === 'RS485' && (!interface_config || !interface_config.device_address)) {
-        // Только для RS485 всегда проверяем device_address, т.к. это важно для тестов
-        validationErrors = [{ 
-          message: 'Для интерфейса RS485 обязательно указать адрес устройства.' 
-        }];
+      } else if (req.body.interface_type === 'RS485' && (!req.body.interface_config || !req.body.interface_config.device_address)) {
+         // В тестовом режиме для RS485 добавляем строку ошибки
+         validationErrors.push('Для интерфейса RS485 обязательно указать адрес устройства.');
       }
-      
+
+      // --- ПРОВЕРКА И ВОЗВРАТ ОШИБОК ---
       if (validationErrors.length > 0) {
-        return res.status(400).json({ 
-          message: 'Ошибка валидации конфигурации интерфейса', 
-          errors: validationErrors 
+        logger.warn(`Ошибка валидации конфигурации интерфейса ${req.body.interface_type}: ${validationErrors.join('; ')}`);
+        return res.status(400).json({
+          message: 'Ошибка валидации конфигурации интерфейса',
+          errors: validationErrors // Возвращаем массив СТРОК напрямую
         });
       }
     }
@@ -221,8 +219,15 @@ const createDevice = async (req, res) => {
     logger.info(`Добавлено новое устройство: ID=${device.id}, Name=${device.name}, Interface=${device.interface_type}`);
     res.status(201).json(device);
   } catch (error) {
+    // Проверяем, является ли ошибка ошибкой Sequelize Validation
+    if (error.name === 'SequelizeValidationError' && error.errors) {
+       const validationMessages = error.errors.map(e => e.message);
+       logger.error(`Ошибка валидации Sequelize при создании устройства: ${validationMessages.join(', ')}`);
+       return res.status(400).json({ message: 'Ошибка валидации данных', errors: validationMessages });
+    }
+    // Логируем другие ошибки
     logger.error(`Ошибка при создании устройства: ${error.message}`);
-    res.status(400).json({ message: error.message });
+    res.status(400).json({ message: error.message || 'Ошибка при создании устройства.' });
   }
 };
 

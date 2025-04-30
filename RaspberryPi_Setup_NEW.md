@@ -21,18 +21,20 @@ mkdir -p ~/projects
 # Далее все операции будут выполняться от имени нового пользователя
 ```
 
-### 1.1. Обновление системы
+### 1.2. Обновление системы
 ```bash
 sudo apt update
 sudo apt upgrade -y
 ```
 
-### 1.2. Настройка прав доступа к устройствам
+### 1.3. Настройка прав доступа к устройствам
 ```bash
 # Добавление пользователя в группы для доступа к устройствам
+# (необходимо для работы с COM-портами, камерами, GPIO, I2C, SPI и т.д.)
 sudo usermod -a -G dialout,video,gpio,i2c,spi $USER
 
-# Создание правил udev для доступа к USB-устройствам без sudo
+# Создание правил udev для доступа к USB-устройствам без sudo (опционально, но рекомендуется)
+# Это правило предоставляет широкие права, уточните idVendor/idProduct для большей безопасности, если нужно.
 sudo tee /etc/udev/rules.d/99-usb-serial.rules > /dev/null << EOF
 SUBSYSTEM=="usb", ATTRS{idVendor}=="*", ATTRS{idProduct}=="*", MODE="0666"
 SUBSYSTEM=="tty", MODE="0666"
@@ -42,37 +44,48 @@ EOF
 sudo udevadm control --reload-rules
 sudo udevadm trigger
 ```
+*Примечание: После добавления пользователя в группы может потребоваться перезагрузка (`sudo reboot`) или повторный вход в систему, чтобы изменения вступили в силу.*
 
-### 1.3. Включение аппаратных интерфейсов на Raspberry Pi
+### 1.4. Включение аппаратных интерфейсов на Raspberry Pi
 ```bash
 sudo raspi-config
 ```
-В интерфейсе необходимо включить:
-- Interface Options → Camera → Yes
-- Interface Options → I2C → Yes
-- Interface Options → SPI → Yes
-- Interface Options → Serial Port → Yes (для последовательного порта)
+В интерфейсе `raspi-config` необходимо включить нужные интерфейсы через меню `Interface Options` (или аналогичное в вашей версии):
+- `Camera`: Включить поддержку CSI камеры.
+- `I2C`: Включить интерфейс I2C.
+- `SPI`: Включить интерфейс SPI.
+- `Serial Port`: Включить аппаратный последовательный порт. Отключите `login shell over serial`, если не планируете использовать его для консоли.
 
-### 1.4. Проверка активации интерфейсов
+### 1.5. Проверка активации интерфейсов (опционально)
 ```bash
-# Проверка камеры 
-vcgencmd get_camera
-# Должно показать: supported=1 detected=1
+# Проверка камеры (может отличаться в зависимости от версии RPi OS)
+vcgencmd get_camera # Для старых версий
+# libcamera-hello --list-cameras # Для новых версий с libcamera
 
 # Проверка I2C устройств
 sudo i2cdetect -y 1
 
-# Проверка доступа к GPIO (если установлен wiringpi)
-gpio readall
+# Проверка доступа к GPIO (если установлен wiringpi, который устарел на новых RPi OS)
+# gpio readall # Используйте альтернативы, если wiringpi не установлен
 ```
 
 ## 2. Установка необходимого ПО
 
 ### 2.1. Установка Node.js
+Рекомендуется использовать LTS-версию Node.js.
 ```bash
-sudo apt install -y nodejs npm
+# Установка n (менеджер версий Node.js)
+sudo apt install -y npm
 sudo npm install -g n
-sudo n stable
+
+# Установка последней LTS-версии Node.js
+sudo n lts
+
+# Обновление npm до последней версии (опционально)
+sudo npm install -g npm@latest
+
+# Удаление старых версий, установленных через apt (если были)
+sudo apt purge -y nodejs npm
 
 # Проверка версий
 node -v
@@ -81,18 +94,23 @@ npm -v
 
 ### 2.2. Установка дополнительных зависимостей
 ```bash
-# Библиотеки для работы с изображениями, видео и устройствами
-sudo apt install -y libpng-dev libjpeg-dev libwebp-dev libvips-dev
-sudo apt install -y ffmpeg
-sudo apt install -y fswebcam streamer v4l-utils
+# Библиотеки для работы с изображениями (sharp), видео (ffmpeg) и устройствами
+sudo apt install -y build-essential python3 # python нужен для node-gyp (сборка нативных модулей)
+sudo apt install -y libpng-dev libjpeg-dev libwebp-dev libvips-dev # Зависимости для sharp
+sudo apt install -y ffmpeg # Для обработки видео/аудио, используется модулем usbWebcam
+sudo apt install -y fswebcam v4l-utils # Утилиты для работы с USB-камерами (fswebcam может быть запасным вариантом)
+# streamer не всегда доступен, можно пропустить, если не используется напрямую модулями
+# sudo apt install -y streamer
 
-# Для Raspberry Pi GPIO
-sudo apt install -y wiringpi
+# Для Raspberry Pi GPIO (wiringpi устарел, модули могут использовать pigpio или onoff)
+# sudo apt install -y wiringpi # Установка, если все же требуется старым модулем
+# Рекомендуется проверить документацию используемых GPIO модулей на предмет зависимостей
 ```
+*Примечание: Начиная с Raspberry Pi OS Bullseye, `wiringpi` официально не поддерживается. Убедитесь, что ваши модули GPIO используют современные библиотеки (`pigpio`, `onoff` и т.д.).*
 
 ### 2.3. Установка PostgreSQL
 ```bash
-sudo apt install postgresql postgresql-contrib
+sudo apt install -y postgresql postgresql-contrib
 
 # Проверка статуса службы
 sudo systemctl status postgresql
@@ -112,11 +130,12 @@ sudo -i -u postgres
 # Войти в консоль PostgreSQL
 psql
 
-# Создать новую базу данных
+# Создать новую базу данных (замените <ИМЯ_БАЗЫ_ДАННЫХ> на ваше)
 CREATE DATABASE <ИМЯ_БАЗЫ_ДАННЫХ>;
-# Пример: CREATE DATABASE farm_bot;
+# Пример: CREATE DATABASE farmerbot_db;
 
-# Установить пароль для пользователя postgres
+# Установить пароль для пользователя postgres (замените <ВАШ_НАДЕЖНЫЙ_ПАРОЛЬ> на ваш)
+# ВАЖНО: Запомните этот пароль, он понадобится для .env и для веб-интерфейса БД
 ALTER USER postgres WITH PASSWORD '<ВАШ_НАДЕЖНЫЙ_ПАРОЛЬ>';
 # Пример: ALTER USER postgres WITH PASSWORD 'StrongP@ssw0rd';
 
@@ -129,9 +148,16 @@ exit
 
 ### 2.5. Установка RabbitMQ
 ```bash
+# Добавление репозиториев Erlang и RabbitMQ (актуальные команды см. на оф. сайте RabbitMQ)
+# Пример команд (могут устареть):
 sudo apt install -y curl gnupg apt-transport-https
-curl -fsSL https://packages.erlang-solutions.com/ubuntu/erlang_solutions.asc | sudo apt-key add -
-echo "deb https://packages.erlang-solutions.com/debian $(lsb_release -cs) contrib" | sudo tee /etc/apt/sources.list.d/erlang.list
+curl -fsSL https://packages.erlang-solutions.com/ubuntu/erlang_solutions.asc | sudo gpg --dearmor -o /usr/share/keyrings/erlang-solutions.gpg
+echo "deb [signed-by=/usr/share/keyrings/erlang-solutions.gpg] https://packages.erlang-solutions.com/debian $(lsb_release -sc) contrib" | sudo tee /etc/apt/sources.list.d/erlang.list
+
+curl -fsSL https://github.com/rabbitmq/signing-keys/releases/download/2.0/rabbitmq-release-signing-key.asc | sudo gpg --dearmor -o /usr/share/keyrings/rabbitmq-archive-keyring.gpg
+echo "deb [signed-by=/usr/share/keyrings/rabbitmq-archive-keyring.gpg] https://dl.cloudsmith.io/public/rabbitmq/rabbitmq-server/debian/raspbian $(lsb_release -sc) main" | sudo tee /etc/apt/sources.list.d/rabbitmq.list
+
+# Установка Erlang и RabbitMQ
 sudo apt update
 sudo apt install -y erlang-nox rabbitmq-server
 
@@ -145,129 +171,200 @@ sudo systemctl start rabbitmq-server
 sudo systemctl enable rabbitmq-server
 ```
 
+### 2.6. Установка Веб-интерфейса для PostgreSQL (Adminer) (Опционально)
+Adminer - это легковесный веб-интерфейс для управления базами данных, написанный на PHP.
+```bash
+# Установка веб-сервера Apache и PHP с расширением для PostgreSQL
+sudo apt install -y apache2 php libapache2-mod-php php-pgsql
+
+# Переход в корневую директорию веб-сервера
+cd /var/www/html
+
+# Удаление стандартной страницы Apache (если есть)
+sudo rm index.html
+
+# Скачивание последней версии Adminer
+# (Проверьте актуальную ссылку на официальном сайте adminer.org)
+sudo wget https://github.com/vrana/adminer/releases/download/v4.8.1/adminer-4.8.1.php
+
+# Переименование для удобства доступа
+sudo mv adminer-4.8.1.php adminer.php
+
+# Установка прав доступа (Apache должен иметь возможность читать файл)
+sudo chown www-data:www-data adminer.php
+
+# Перезапуск Apache для применения изменений
+sudo systemctl restart apache2
+```
+Теперь вы можете получить доступ к Adminer через браузер по адресу: `http://<IP-АДРЕС_RASPBERRY_PI>/adminer.php`
+-   **Система:** PostgreSQL
+-   **Сервер:** localhost (или оставьте пустым)
+-   **Пользователь:** postgres
+-   **Пароль:** Пароль, который вы установили на шаге 2.4
+-   **База данных:** Имя вашей БД, созданное на шаге 2.4
+
 ## 3. Установка и настройка FarmerBot API
 
 ### 3.1. Клонирование репозитория
 ```bash
-# Перейти в директорию для проектов
+# Вернуться в домашнюю директорию пользователя и перейти в директорию проектов
 cd ~/projects
 
-# Клонировать репозиторий с API сервером
+# Клонировать репозиторий с API сервером (замените URL на ваш)
 git clone <URL_РЕПОЗИТОРИЯ> farmerbot-api
-# Пример: git clone https://intst.ru/farmerbot/farmerbot-api
+# Пример: git clone https://github.com/your-username/farmerbot-api.git farmerbot-api
 
 # Перейти в директорию проекта
 cd farmerbot-api
 ```
 
-### 3.2. Создание директорий для хранения данных
+### 3.2. Создание рабочих директорий
 ```bash
+# Директории для загружаемых фотографий и логов
 mkdir -p uploads/photos
 mkdir -p logs
 
-# Назначение правильных прав
-sudo chown -R $USER:$USER .
+# Назначение правильных прав (если вы работаете под созданным пользователем, это может не понадобиться)
+# sudo chown -R $USER:$USER .
 ```
 
-### 3.3. Настройка окружения
+### 3.3. Настройка переменных окружения
 ```bash
-# Создание или редактирование .env файла
+# Скопировать пример файла .env. Убедитесь, что в репозитории есть файл .env.example
+# (Переименуйте .env.txt в .env.example, если он еще так называется)
+cp .env.example .env
+
+# Открыть файл .env для редактирования
 nano .env
 ```
 
-Содержимое файла .env (замените значения, заключенные в угловые скобки, на ваши данные):
-```
+Отредактируйте файл `.env`, указав ваши параметры подключения к БД, RabbitMQ и сгенерировав **надежные API-ключи**. Замените значения, заключенные в угловые скобки `<...>`.
+
+```dotenv
+# Порт, на котором будет работать API сервер
 PORT=<ПОРТ_API_СЕРВЕРА>
 
-# PostgreSQL
-DB_HOST=<ХОСТ_БД>  
-DB_PORT=<ПОРТ_БД>
-DB_NAME=<ИМЯ_БАЗЫ_ДАННЫХ>
-DB_USER=<ПОЛЬЗОВАТЕЛЬ_БД>
-DB_PASSWORD=<ПАРОЛЬ_БД>
+# Настройки подключения к PostgreSQL
+DB_HOST=<ХОСТ_БД>             # Обычно localhost
+DB_PORT=<ПОРТ_БД>             # Обычно 5432
+DB_NAME=<ИМЯ_БАЗЫ_ДАННЫХ>     # Имя БД, созданное на шаге 2.4
+DB_USER=<ПОЛЬЗОВАТЕЛЬ_БД>     # Обычно postgres
+DB_PASSWORD=<ПАРОЛЬ_БД>       # Пароль, установленный на шаге 2.4
 
-# RabbitMQ
-RABBITMQ_URL=<URL_RABBITMQ>
+# URL для подключения к RabbitMQ
+RABBITMQ_URL=<URL_RABBITMQ>   # Обычно amqp://localhost
 
-# API Keys с указанием ролей: key:role  
-API_KEYS=<КЛЮЧ1>:<РОЛЬ1>,<КЛЮЧ2>:<РОЛЬ2>,<КЛЮЧ3>:<РОЛЬ3>
+# Первичные API ключи с указанием ролей через двоеточие, разделенные запятыми
+# Формат: ключ1:роль1,ключ2:роль2,...
+# Роли: admin, management, read_only
+# ВАЖНО: Используйте СЛОЖНЫЕ, СЛУЧАЙНЫЕ ключи в реальной среде! Не используйте примеры!
+API_KEYS=<КЛЮЧ_АДМИНА>:admin,<КЛЮЧ_МЕНЕДЖЕРА>:management,<КЛЮЧ_ЧТЕНИЯ>:read_only
 
-# Linux-специфичные пути к устройствам (опционально)
-DEFAULT_SERIAL_PORT=<ПУТЬ_К_ПОРТУ>
-DEFAULT_ARDUINO_PORT=<ПУТЬ_К_АРДУИНО>
+# --- Пример заполнения (НЕ ИСПОЛЬЗОВАТЬ ЭТИ КЛЮЧИ В ПРОДАКШЕНЕ!) ---
+# PORT=3000
+# DB_HOST=localhost
+# DB_PORT=5432
+# DB_NAME=farmerbot_db
+# DB_USER=postgres
+# DB_PASSWORD=StrongP@ssw0rd
+# RABBITMQ_URL=amqp://localhost
+# API_KEYS=aDm1nK3yS3cr3tP@ss:admin,m@n@g3K3yN0tS0S3cr3t:management,r3ad0nlyK3yF0rV13w:read_only
 ```
+**Сохраните файл (`Ctrl+O`, `Enter`) и выйдите (`Ctrl+X`).**
 
-Пример заполнения:
-```
-PORT=3000
+### 3.4. Конфигурационные файлы (`configs/`)
+Приложение использует конфигурационные файлы для некоторых настроек:
+-   `configs/storage.json`: Настройки хранения фотографий (лимиты, очистка).
+-   `configs/interfaces/*.json`: Определения параметров для различных интерфейсов подключения устройств (COM, USB, GPIO, RS485 и т.д.).
 
-# PostgreSQL
-DB_HOST=localhost  
-DB_PORT=5432
-DB_NAME=farm_bot
-DB_USER=postgres
-DB_PASSWORD=StrongP@ssw0rd
+При первом запуске приложения, если эти файлы или директория `configs` отсутствуют, они будут **автоматически созданы с настройками по умолчанию**.
 
-# RabbitMQ
-RABBITMQ_URL=amqp://localhost
+**Важно:** Некоторые **глобальные** настройки интерфейсов могут потребовать ручной корректировки **до** создания устройств соответствующего типа.
 
-# API Keys с указанием ролей: key:role  
-API_KEYS=api_admin_key:admin,api_read_key:read_only,api_mgmt_key:management
+*   **`configs/interfaces/RS485.json`:**
+    *   **Критически важно:** Параметр `adapter_port` в секции `globalConfig` **должен** быть изменен на реальный COM-порт (например, `/dev/ttyUSB0`, `/dev/ttyAMA0` на Linux или `COM3` на Windows), к которому подключен ваш USB-to-RS485 или COM-to-RS485 адаптер.
+    *   Определить порт можно командами `dmesg | grep tty` (после подключения адаптера) или `ls /dev/ttyUSB*` / `ls /dev/ttyACM*`.
+    *   Остальные параметры в `globalConfig` (`baud_rate`, `parity` и т.д.) также должны соответствовать настройкам **всей** вашей шины RS-485.
+    ```bash
+    # Пример редактирования файла:
+    nano configs/interfaces/RS485.json
+    # Найдите "globalConfig" -> "adapter_port" и укажите ваш порт
+    ```
 
-```
+*   **Другие интерфейсы (`COM.json`, `GPIO.json`, `I2C.json` и т.д.):**
+    *   Большинство настроек для этих интерфейсов (`com_port`, `gpio_pin`, `i2c_address`, `vendor_id` и т.д.) задаются **для каждого устройства индивидуально** при его создании через API (в поле `interface_config`).
+    *   Ручное редактирование `globalConfig` в этих файлах обычно **не требуется**, если только у вас нет специфических глобальных требований ко всем устройствам данного типа интерфейса.
 
-### 3.4. Установка зависимостей
+*   **`configs/storage.json`:**
+    *   Настройки хранилища (лимиты места, правила очистки) можно изменять через API (`PUT /api/storage/settings`) после запуска сервера. Ручное редактирование возможно, но используйте API для избежания ошибок формата.
+
+**Рекомендация:** Сначала запустите API, затем проверьте и при необходимости скорректируйте `configs/interfaces/RS485.json` (если используете RS485), и только потом создавайте устройства через API.
+
+### 3.5. Установка зависимостей
+Установите зависимости проекта, указанные в `package.json`.
 ```bash
 npm install
 ```
+*Примечание: Во время установки могут собираться нативные модули (например, `sharp`, `serialport`). Убедитесь, что все зависимости из шага 2.2 установлены.*
 
-### 3.5. Инициализация базы данных и создание API-ключей
+### 3.6. Инициализация базы данных и создание API-ключей
 ```bash
-# Очистка БД (только при первой установке)
-npm run clear-db
+# Очистка БД (ВНИМАНИЕ: удалит все данные! Выполнять только при первой установке или если нужно начать с чистого листа)
+# npm run clear-db
 
-# Создание API-ключей
+# Создание API-ключей, указанных в .env, в базе данных
 npm run create-keys
 
-# Создание тестового изображения для камеры
+# Создание тестового JPEG файла (нужен для некоторых тестов)
 node scripts/createTestJpeg.js
 ```
 
 ## 4. Запуск и автоматизация
 
 ### 4.1. Ручной запуск приложения
+Для проверки можно запустить сервер и воркер вручную в двух разных терминалах (или используя `concurrently`, как в `package.json`).
 ```bash
-npm start
+# В первом терминале (или в фоне) - запуск API сервера
+npm run start:app
+
+# Во втором терминале (или в фоне) - запуск воркера
+npm run start:worker
+
+# Или одной командой, если установлен concurrently (см. package.json)
+# npm start
 ```
+Приложение должно запуститься и вывести логи в консоль и/или в файлы в директории `logs`.
 
 ### 4.2. Настройка автоматического запуска через PM2
+PM2 - это менеджер процессов для Node.js, который позволяет легко управлять приложением и автоматически перезапускать его.
 ```bash
 # Установка PM2 глобально
 sudo npm install -g pm2
 
-# Проверка версии
+# Проверка установки
 pm2 --version
 
-# Запуск приложения через PM2
+# Запуск приложения (сервера и воркера) через PM2
+# Запускаем основной скрипт 'start' из package.json, который использует concurrently
 pm2 start npm --name "farmerbot-api" -- start
 
-# Настройка автозапуска после перезагрузки
+# Настройка автозапуска PM2 при перезагрузке системы
 pm2 startup
-# Выполните предложенную команду, которую выведет система
+# Система предложит выполнить команду от имени sudo, скопируйте и выполните её.
 
-# Сохранение текущей конфигурации PM2
+# Сохранение текущей конфигурации PM2 (чтобы приложения запускались после перезагрузки)
 pm2 save
 ```
 
 ### 4.3. Управление приложением через PM2
 ```bash
-# Проверка статуса сервиса
+# Проверка статуса всех приложений под управлением PM2
 pm2 status
 
-# Просмотр логов приложения
+# Просмотр логов конкретного приложения (API сервера и воркера вместе)
 pm2 logs farmerbot-api
 
-# Мониторинг приложения
+# Мониторинг ресурсов, используемых приложениями
 pm2 monit
 
 # Остановка приложения
@@ -276,41 +373,58 @@ pm2 stop farmerbot-api
 # Перезапуск приложения
 pm2 restart farmerbot-api
 
-# Удаление приложения из PM2
+# Удаление приложения из PM2 (не удаляет файлы проекта)
 pm2 delete farmerbot-api
 ```
 
 ## 5. Тестирование и проверка работоспособности
 
 ### 5.1. Тестирование API
+Убедитесь, что сервер работает и отвечает на запросы.
 ```bash
-# Проверка, что сервер работает
+# Проверка доступности главной страницы (без ключа)
 curl http://localhost:3000
+# Ожидаемый ответ: FarmerBot API работает! ...
 
-# Проверка API с ключом
-curl -H "x-api-key: cucumber" http://localhost:3000/api/devices
+# Проверка API с ключом (замените <ВАШ_КЛЮЧ> на один из ваших ключей)
+curl -H "x-api-key: <ВАШ_КЛЮЧ>" http://localhost:3000/api/devices
+# Ожидаемый ответ: JSON-массив (возможно, пустой)
 ```
+Откройте документацию Swagger в браузере: `http://<IP-АДРЕС_RASPBERRY_PI>:3000/api-docs` (или `http://localhost:3000/api-docs`, если доступ с самого Pi). Используйте ваши API-ключи для авторизации запросов в Swagger UI.
 
 ### 5.2. Запуск автоматических тестов
+Для запуска тестов может потребоваться отдельная тестовая база данных. Настройте её имя в `.env` при необходимости (например, `DB_NAME=farmerbot_db_test`).
 ```bash
+# Установка тестовых зависимостей (если еще не установлены)
+# npm install --save-dev mocha chai axios supertest cross-env ...
+
+# Запуск тестов (использует тестовую БД, если настроено в package.json)
 npm test
 ```
 
-### 5.3. Проверка работы камеры
+### 5.3. Проверка работы камеры (если подключена)
 ```bash
-# Для USB-камеры
-fswebcam -r 1280x720 --no-banner test.jpg
+# Для USB-камеры (замените -r на поддерживаемое разрешение)
+fswebcam -r 1280x720 --no-banner test_usb_cam.jpg
 
-# Для камеры Raspberry Pi
-raspistill -o test.jpg -t 2000
+# Для камеры Raspberry Pi (если используется raspistill)
+# raspistill -o test_raspi_cam.jpg -t 2000
+
+# Для камеры Raspberry Pi (если используется libcamera)
+# libcamera-still -o test_raspi_cam.jpg -t 2000
 ```
+Проверьте созданные файлы `test_*.jpg`.
 
 ### 5.4. Перезагрузка системы
+Чтобы убедиться, что PM2 настроен правильно и приложение запускается автоматически.
 ```bash
 sudo reboot
 ```
+После перезагрузки проверьте статус через `pm2 status`.
 
-## 6. Настройка резервного копирования БД
+## 6. Настройка резервного копирования БД (PostgreSQL)
+
+Регулярное резервное копирование базы данных критически важно.
 
 ### 6.1. Создание директории и скрипта резервного копирования
 ```bash
@@ -322,389 +436,381 @@ sudo chown postgres:postgres /var/backups/postgresql
 sudo nano /usr/local/bin/pg_backup.sh
 ```
 
-Содержимое скрипта (замените значения в угловых скобках на свои):
+Вставьте следующее содержимое в скрипт, **заменив `<ИМЯ_БАЗЫ_ДАННЫХ>` и `<ПАРОЛЬ_БД>` на ваши значения из файла `.env`**:
 ```bash
 #!/bin/bash
 
 # Параметры
 BACKUP_DIR="/var/backups/postgresql"
 DATE=$(date +"%Y-%m-%d_%H-%M-%S")
-DB_NAME="<ИМЯ_БАЗЫ_ДАННЫХ>"
-USER="<ПОЛЬЗОВАТЕЛЬ_БД>"
-PASSWORD="<ПАРОЛЬ_БД>"
-
-# Экспорт переменной окружения для пароля
-export PGPASSWORD=$PASSWORD
-
-# Создание резервной копии
-pg_dump -U $USER -F c $DB_NAME > $BACKUP_DIR/${DB_NAME}_backup_$DATE.dump
-
-# Удаление резервных копий старше X дней
-find $BACKUP_DIR -type f -name "${DB_NAME}_backup_*.dump" -mtime +<КОЛИЧЕСТВО_ДНЕЙ> -exec rm {} \;
-```
-
-Пример:
-```bash
-#!/bin/bash
-
-# Параметры
-BACKUP_DIR="/var/backups/postgresql"
-DATE=$(date +"%Y-%m-%d_%H-%M-%S")
-DB_NAME="farm_bot"
+DB_NAME="<ИМЯ_БАЗЫ_ДАННЫХ>" # Укажите имя вашей БД
 USER="postgres"
-PASSWORD="StrongP@ssw0rd"
+PASSWORD="<ПАРОЛЬ_БД>"     # Укажите пароль пользователя postgres
+DAYS_TO_KEEP=7             # Количество дней хранения бэкапов
 
-# Экспорт переменной окружения для пароля
-export PGPASSWORD=$PASSWORD
+# Экспорт переменной окружения для пароля (менее безопасный вариант)
+# export PGPASSWORD=$PASSWORD
 
 # Создание резервной копии
-pg_dump -U $USER -F c $DB_NAME > $BACKUP_DIR/${DB_NAME}_backup_$DATE.dump
+# Используем pg_dump. Флаг -F c создает архивный формат, удобный для pg_restore.
+# Перенаправляем stderr в stdout, чтобы ловить ошибки
+pg_dump -U $USER -h localhost -F c $DB_NAME > $BACKUP_DIR/${DB_NAME}_backup_$DATE.dump 2>&1
 
-# Удаление резервных копий старше 7 дней
-find $BACKUP_DIR -type f -name "${DB_NAME}_backup_*.dump" -mtime +7 -exec rm {} \;
+# Проверка кода возврата pg_dump
+if [ $? -ne 0 ]; then
+    echo "Ошибка при создании резервной копии БД ${DB_NAME}!"
+    # Можно добавить отправку уведомления об ошибке
+    exit 1
+else
+    echo "Резервная копия БД ${DB_NAME} успешно создана: ${DB_NAME}_backup_$DATE.dump"
+fi
+
+# Удаление резервных копий старше DAYS_TO_KEEP дней
+echo "Удаление старых резервных копий (старше $DAYS_TO_KEEP дней)..."
+find $BACKUP_DIR -type f -name "${DB_NAME}_backup_*.dump" -mtime +$DAYS_TO_KEEP -exec rm -v {} \;
+
+echo "Скрипт резервного копирования завершен."
 ```
 
-### 6.2. Настройка прав и автоматизация резервного копирования
+### 6.2. Настройка прав и автоматизация через cron
 ```bash
 # Установка прав на выполнение скрипта
 sudo chmod +x /usr/local/bin/pg_backup.sh
 
-# Настройка файла .pgpass для хранения пароля
+# Настройка файла .pgpass для безопасного хранения пароля (рекомендуется)
 sudo -i -u postgres
-nano ~/.pgpass
-
-# Добавить в файл строку в формате:
-# hostname:port:database:username:password
-# Пример:
-localhost:*:<ИМЯ_БАЗЫ_ДАННЫХ>:<ПОЛЬЗОВАТЕЛЬ_БД>:<ПАРОЛЬ_БД>
-# Пример: localhost:*:farm_bot:postgres:StrongP@ssw0rd
+echo "localhost:5432:<ИМЯ_БАЗЫ_ДАННЫХ>:postgres:<ПАРОЛЬ_БД>" > ~/.pgpass
+# Замените <ИМЯ_БАЗЫ_ДАННЫХ> и <ПАРОЛЬ_БД> на ваши!
+# Можно использовать '*' вместо имени БД: localhost:5432:*:postgres:<ПАРОЛЬ_БД>
 
 # Установка правильных прав доступа для файла .pgpass
 chmod 600 ~/.pgpass
-exit
+exit # Возврат к вашему пользователю
 
 # Редактирование скрипта для использования .pgpass
-sudo nano /usr/local/bin/pg_backup.sh
-# Заменить строку: export PGPASSWORD=$PASSWORD
-# На: export PGPASSFILE=/var/lib/postgresql/.pgpass
+# sudo nano /usr/local/bin/pg_backup.sh
+# Закомментируйте строку: # export PGPASSWORD=$PASSWORD
+# Убедитесь, что в команде pg_dump нет параметра -W (запрос пароля)
 
-# Настройка автоматического выполнения через cron
+# Настройка автоматического выполнения через cron от имени пользователя postgres
 sudo crontab -u postgres -e
 
-# Добавить строку для запуска в указанное время (формат: минуты часы * * *)
-# Пример для запуска в 2 часа ночи ежедневно:
-0 2 * * * /usr/local/bin/pg_backup.sh
+# Добавьте строку для запуска в указанное время (например, в 2 часа ночи ежедневно)
+# Формат: минуты часы день_месяца месяц день_недели команда
+# 0 2 * * * /usr/local/bin/pg_backup.sh >> /var/log/pg_backup.log 2>&1
+# Добавьте строку выше в редактор crontab, сохраните и выйдите.
 
-# Проверка работы резервного копирования
+# Проверка работы резервного копирования вручную
 sudo -u postgres /usr/local/bin/pg_backup.sh
 ls -l /var/backups/postgresql
+# Проверьте лог /var/log/pg_backup.log на наличие ошибок
 ```
 
-## 7. Настройка резервного копирования на USB флэшку
+## 7. Настройка резервного копирования на USB флэшку (Опционально)
+
+Резервное копирование на внешний носитель повышает надежность.
 
 ### 7.1. Подготовка флэшки и настройка автоматического монтирования
-
 ```bash
-# Подключите флэшку к Raspberry Pi и определите её идентификатор
+# Подключите флэшку к Raspberry Pi
+
+# Определите идентификатор устройства флэшки (например, /dev/sda1)
 lsblk
 
 # Создайте точку монтирования
 sudo mkdir -p /mnt/backup_usb
 
-# Получите UUID флэшки (замените sda1 на соответствующий идентификатор)
+# Получите UUID флэшки (замените /dev/sda1 на ваш идентификатор)
 sudo blkid /dev/sda1
+# Скопируйте значение UUID="XXXX-XXXX"
 
-# Настройте автоматическое монтирование, добавив строку в fstab
+# Настройте автоматическое монтирование, добавив строку в /etc/fstab
 sudo nano /etc/fstab
 
-# Добавьте строку (замените UUID на полученный ранее):
-UUID=XXXX-XXXX /mnt/backup_usb vfat defaults,auto,users,rw,nofail,umask=000 0 0
+# Добавьте строку в конец файла (замените XXXX-XXXX на ваш UUID):
+# UUID=XXXX-XXXX /mnt/backup_usb vfat defaults,auto,users,rw,nofail,umask=000 0 0
+# Если файловая система другая (ntfs, ext4), укажите её вместо vfat.
+# umask=000 дает полные права, возможно, стоит использовать более строгие права.
 
-# Сохраните файл (Ctrl+O, затем Enter) и выйдите (Ctrl+X)
+# Сохраните файл (Ctrl+O, Enter) и выйдите (Ctrl+X)
 
-# Проверьте правильность монтирования
+# Проверьте правильность монтирования (флэшка должна смонтироваться)
 sudo mount -a
-df -h /mnt/backup_usb
+df -h /mnt/backup_usb # Проверьте, что флэшка видна
 
 # Создайте на флэшке директории для резервных копий
+# Убедитесь, что у пользователя, от имени которого будет запускаться скрипт копирования, есть права на запись
+# Пример: sudo mkdir -p /mnt/backup_usb/postgres_backups /mnt/backup_usb/photos_backups
+# Пример: sudo chown -R <ИМЯ_ПОЛЬЗОВАТЕЛЯ>:<ИМЯ_ПОЛЬЗОВАТЕЛЯ> /mnt/backup_usb
+# Пример: sudo chown -R farmerbot:farmerbot /mnt/backup_usb
 mkdir -p /mnt/backup_usb/postgres_backups
 mkdir -p /mnt/backup_usb/photos_backups
 ```
 
-### 7.2. Создание скрипта резервного копирования базы данных на флэшку
-
+### 7.2. Скрипт резервного копирования базы данных на флэшку
 ```bash
-# Создайте скрипт для резервного копирования БД на флэшку
+# Создайте скрипт
 sudo nano /usr/local/bin/pg_backup_to_usb.sh
 ```
-
-Содержимое скрипта:
+Содержимое скрипта (замените `<ИМЯ_БАЗЫ_ДАННЫХ>`):
 ```bash
 #!/bin/bash
 
 # Параметры
 USB_BACKUP_DIR="/mnt/backup_usb/postgres_backups"
 LOCAL_BACKUP_DIR="/var/backups/postgresql"
-DATE=$(date +"%Y-%m-%d_%H-%M-%S")
-DB_NAME="farm_bot"
-USER="postgres"
-RETENTION_DAYS=30
+DB_NAME="<ИМЯ_БАЗЫ_ДАННЫХ>"
+RETENTION_DAYS_USB=30 # Сколько дней хранить бэкапы на флэшке
 
 # Проверка доступности флэшки
-if [ ! -d "$USB_BACKUP_DIR" ] || ! mountpoint -q /mnt/backup_usb; then
-    echo "USB флэшка не смонтирована или недоступна. Резервное копирование только локально."
+if ! mountpoint -q /mnt/backup_usb; then
+    echo "$(date): ОШИБКА: USB флэшка не смонтирована в /mnt/backup_usb."
+    exit 1
+fi
+if [ ! -d "$USB_BACKUP_DIR" ]; then
+    echo "$(date): ОШИБКА: Директория $USB_BACKUP_DIR не найдена на флэшке."
     exit 1
 fi
 
-# Проверка наличия локальной резервной копии
-LATEST_BACKUP=$(find $LOCAL_BACKUP_DIR -type f -name "${DB_NAME}_backup_*.dump" -print0 | xargs -0 ls -t | head -n 1)
+# Найти последнюю локальную резервную копию
+LATEST_BACKUP=$(find $LOCAL_BACKUP_DIR -maxdepth 1 -type f -name "${DB_NAME}_backup_*.dump" -printf '%T@ %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-)
 
 if [ -z "$LATEST_BACKUP" ]; then
-    echo "Локальная резервная копия не найдена."
+    echo "$(date): ОШИБКА: Локальная резервная копия БД не найдена в $LOCAL_BACKUP_DIR."
     exit 1
 fi
 
-# Копирование на флэшку
-echo "Копирование $LATEST_BACKUP на флэшку..."
-cp "$LATEST_BACKUP" "$USB_BACKUP_DIR/"
+BACKUP_FILENAME=$(basename "$LATEST_BACKUP")
+DEST_PATH="$USB_BACKUP_DIR/$BACKUP_FILENAME"
 
-# Проверка успешности копирования
-if [ $? -eq 0 ]; then
-    echo "Резервное копирование БД на флэшку выполнено успешно: $(basename "$LATEST_BACKUP")"
+# Проверяем, существует ли уже такой файл на флэшке
+if [ -f "$DEST_PATH" ]; then
+    echo "$(date): Информация: Резервная копия $BACKUP_FILENAME уже существует на флэшке. Пропуск копирования."
 else
-    echo "Ошибка при копировании на флэшку."
-    exit 1
+    # Копирование на флэшку
+    echo "$(date): Копирование $LATEST_BACKUP в $USB_BACKUP_DIR..."
+    cp "$LATEST_BACKUP" "$DEST_PATH"
+
+    # Проверка успешности копирования
+    if [ $? -eq 0 ]; then
+        echo "$(date): УСПЕХ: Резервное копирование БД на флэшку выполнено: $BACKUP_FILENAME"
+    else
+        echo "$(date): ОШИБКА: Ошибка при копировании $LATEST_BACKUP на флэшку."
+        exit 1
+    fi
 fi
 
 # Удаление старых резервных копий с флэшки
-echo "Удаление резервных копий старше $RETENTION_DAYS дней..."
-find "$USB_BACKUP_DIR" -type f -name "${DB_NAME}_backup_*.dump" -mtime +$RETENTION_DAYS -delete
+echo "$(date): Удаление резервных копий БД старше $RETENTION_DAYS_USB дней с флэшки..."
+find "$USB_BACKUP_DIR" -type f -name "${DB_NAME}_backup_*.dump" -mtime +$RETENTION_DAYS_USB -exec rm -v {} \;
 
-echo "Резервное копирование БД на флэшку завершено."
+echo "$(date): Резервное копирование БД на флэшку завершено."
+
 ```
 
-### 7.3. Создание скрипта резервного копирования фотографий на флэшку
-
+### 7.3. Скрипт резервного копирования фотографий на флэшку
 ```bash
-# Создайте скрипт для резервного копирования фотографий
-sudo nano /usr/local/bin/photos_backup_to_usb.sh
+# Создайте скрипт (выполнять от имени пользователя farmerbot)
+nano /usr/local/bin/photos_backup_to_usb.sh
+# Или sudo nano, если правами будет управлять sudo
 ```
-
-Содержимое скрипта:
+Содержимое скрипта (замените `<ИМЯ_ПОЛЬЗОВАТЕЛЯ>` на имя пользователя, под которым работает API, например `farmerbot`):
 ```bash
 #!/bin/bash
 
 # Параметры
 USB_BACKUP_DIR="/mnt/backup_usb/photos_backups"
-PHOTOS_DIR="/home/$(whoami)/projects/farmerbot-api/uploads/photos"
-DATE=$(date +"%Y-%m-%d")
-RETENTION_DAYS=60
+PHOTOS_DIR="/home/<ИМЯ_ПОЛЬЗОВАТЕЛЯ>/projects/farmerbot-api/uploads/photos"
+# Убедитесь, что путь к uploads/photos указан верно!
+RETENTION_DAYS_USB=60 # Сколько дней хранить бэкапы на флэшке
 
 # Проверка доступности флэшки
-if [ ! -d "$USB_BACKUP_DIR" ] || ! mountpoint -q /mnt/backup_usb; then
-    echo "USB флэшка не смонтирована или недоступна. Резервное копирование невозможно."
+if ! mountpoint -q /mnt/backup_usb; then
+    echo "$(date): ОШИБКА: USB флэшка не смонтирована в /mnt/backup_usb."
+    exit 1
+fi
+if [ ! -d "$USB_BACKUP_DIR" ]; then
+    echo "$(date): ОШИБКА: Директория $USB_BACKUP_DIR не найдена на флэшке."
+    exit 1
+fi
+if [ ! -d "$PHOTOS_DIR" ]; then
+    echo "$(date): ОШИБКА: Исходная директория фотографий $PHOTOS_DIR не найдена."
     exit 1
 fi
 
-# Создание директории для резервной копии с текущей датой
-BACKUP_DATE_DIR="$USB_BACKUP_DIR/$DATE"
-mkdir -p "$BACKUP_DATE_DIR"
-
-# Синхронизация фотографий
-echo "Синхронизация фотографий с флэшкой..."
-rsync -av --delete "$PHOTOS_DIR/" "$BACKUP_DATE_DIR/"
+# Синхронизация фотографий с помощью rsync
+# -a: архивный режим (сохраняет права, владельца, время и т.д.)
+# -v: подробный вывод
+# --delete: удалять файлы на флэшке, если их нет в источнике
+# --ignore-existing: не перезаписывать файлы, если они уже есть (для ускорения)
+# --exclude '*/thumb/*' --exclude '*/medium/*': исключаем миниатюры, бэкапим только оригиналы
+echo "$(date): Синхронизация фотографий из $PHOTOS_DIR в $USB_BACKUP_DIR..."
+rsync -av --delete --ignore-existing --exclude '*/thumb/*' --exclude '*/medium/*' "$PHOTOS_DIR/" "$USB_BACKUP_DIR/"
 
 # Проверка успешности синхронизации
 if [ $? -eq 0 ]; then
-    echo "Резервное копирование фотографий на флэшку выполнено успешно."
-    
+    echo "$(date): УСПЕХ: Резервное копирование фотографий на флэшку выполнено."
     # Создаем файл-маркер для отслеживания последнего успешного backup
-    touch "$USB_BACKUP_DIR/last_backup_$DATE"
+    touch "$USB_BACKUP_DIR/last_sync_$(date +"%Y-%m-%d")"
 else
-    echo "Ошибка при резервном копировании фотографий."
+    echo "$(date): ОШИБКА: Ошибка при синхронизации фотографий с помощью rsync."
     exit 1
 fi
 
-# Удаление старых резервных копий
-if [ $RETENTION_DAYS -gt 0 ]; then
-    echo "Удаление резервных копий фотографий старше $RETENTION_DAYS дней..."
-    find "$USB_BACKUP_DIR" -type d -name "20??-??-??" -mtime +$RETENTION_DAYS -exec rm -rf {} \;
-    find "$USB_BACKUP_DIR" -type f -name "last_backup_*" -mtime +$RETENTION_DAYS -delete
+# Удаление старых файлов-маркеров (для отслеживания)
+if [ $RETENTION_DAYS_USB -gt 0 ]; then
+    echo "$(date): Удаление старых файлов-маркеров (старше $RETENTION_DAYS_USB дней)..."
+    find "$USB_BACKUP_DIR" -maxdepth 1 -type f -name "last_sync_*" -mtime +$RETENTION_DAYS_USB -exec rm -v {} \;
 fi
 
-echo "Резервное копирование фотографий на флэшку завершено."
+echo "$(date): Резервное копирование фотографий на флэшку завершено."
+
 ```
 
-### 7.4. Настройка прав и автоматизация резервного копирования
-
+### 7.4. Настройка прав и автоматизация через cron
 ```bash
 # Установка прав на выполнение скриптов
 sudo chmod +x /usr/local/bin/pg_backup_to_usb.sh
 sudo chmod +x /usr/local/bin/photos_backup_to_usb.sh
 
 # Настройка регулярного выполнения через cron
-# Откройте планировщик cron для текущего пользователя
+# Откройте планировщик cron для пользователя postgres для бэкапа БД
+sudo crontab -u postgres -e
+# Добавьте строку (например, копирование БД на флэшку в 3 часа ночи)
+# 0 3 * * * /usr/local/bin/pg_backup_to_usb.sh >> /var/log/pg_usb_backup.log 2>&1
+
+# Откройте планировщик cron для пользователя farmerbot (или под кем работает API) для бэкапа фото
 crontab -e
+# Добавьте строку (например, копирование фото на флэшку в 4 часа ночи)
+# 0 4 * * * /usr/local/bin/photos_backup_to_usb.sh >> /home/<ИМЯ_ПОЛЬЗОВАТЕЛЯ>/photos_usb_backup.log 2>&1
 
-# Добавьте строки для запуска в указанное время:
-# Пример: Копирование БД на флэшку в 3 часа ночи ежедневно
-0 3 * * * /usr/local/bin/pg_backup_to_usb.sh >> /home/$(whoami)/pg_usb_backup.log 2>&1
-
-# Пример: Копирование фотографий на флэшку в 4 часа ночи ежедневно
-0 4 * * * /usr/local/bin/photos_backup_to_usb.sh >> /home/$(whoami)/photos_usb_backup.log 2>&1
-
-# Сохраните и закройте файл
+# Сохраните и закройте файлы crontab.
 ```
 
 ### 7.5. Тестирование резервного копирования
-
 ```bash
-# Проверка скрипта резервного копирования БД
-sudo /usr/local/bin/pg_backup_to_usb.sh
+# Проверка скрипта резервного копирования БД (от имени postgres)
+sudo -u postgres /usr/local/bin/pg_backup_to_usb.sh
 
-# Проверка скрипта резервного копирования фотографий
-sudo /usr/local/bin/photos_backup_to_usb.sh
+# Проверка скрипта резервного копирования фотографий (от имени farmerbot)
+su - <ИМЯ_ПОЛЬЗОВАТЕЛЯ> -c /usr/local/bin/photos_backup_to_usb.sh
+# или sudo -u <ИМЯ_ПОЛЬЗОВАТЕЛЯ> /usr/local/bin/photos_backup_to_usb.sh
 
-# Проверка содержимого флэшки
+# Проверка содержимого флэшки и логов
 ls -la /mnt/backup_usb/postgres_backups/
 ls -la /mnt/backup_usb/photos_backups/
+cat /var/log/pg_usb_backup.log
+cat /home/<ИМЯ_ПОЛЬЗОВАТЕЛЯ>/photos_usb_backup.log
 ```
 
-### 7.6. Проверка статуса резервного копирования
+## 8. Проверка статуса резервного копирования (Скрипт)
+
+Этот скрипт поможет быстро оценить состояние бэкапов на флэшке.
 
 ```bash
-# Создание скрипта проверки статуса резервных копий
+# Создание скрипта проверки
 sudo nano /usr/local/bin/check_backups.sh
 ```
 
-Содержимое скрипта:
+Содержимое скрипта (замените `<ИМЯ_БАЗЫ_ДАННЫХ>` на ваше):
 ```bash
 #!/bin/bash
 
 USB_MOUNT="/mnt/backup_usb"
 DB_BACKUP_DIR="$USB_MOUNT/postgres_backups"
 PHOTOS_BACKUP_DIR="$USB_MOUNT/photos_backups"
-TODAY=$(date +"%Y-%m-%d")
-YESTERDAY=$(date -d "yesterday" +"%Y-%m-%d")
+DB_NAME="<ИМЯ_БАЗЫ_ДАННЫХ>" # Укажите имя вашей БД
+LOG_FILE="/var/log/backup_check.log"
 
-echo "=== Проверка статуса резервного копирования ==="
-echo "Дата: $TODAY"
+# Функция логирования
+log_message() {
+    echo "$(date): $1" | sudo tee -a $LOG_FILE
+}
+
+log_message "=== Проверка статуса резервного копирования ==="
 
 # Проверка монтирования флэшки
 if ! mountpoint -q $USB_MOUNT; then
-    echo "❌ ОШИБКА: USB флэшка не смонтирована"
+    log_message "❌ ОШИБКА: USB флэшка не смонтирована в $USB_MOUNT"
     exit 1
 fi
-
-echo "✅ USB флэшка смонтирована: $(df -h $USB_MOUNT | grep $USB_MOUNT)"
+log_message "✅ USB флэшка смонтирована: $(df -h $USB_MOUNT | grep $USB_MOUNT)"
 
 # Проверка последнего резервного копирования БД
-echo -e "\n--- Резервное копирование базы данных ---"
-LATEST_DB_BACKUP=$(find $DB_BACKUP_DIR -type f -name "farm_bot_backup_*.dump" -print0 | xargs -0 ls -t 2>/dev/null | head -n 1)
+log_message "--- Резервное копирование базы данных ---"
+LATEST_DB_BACKUP=$(find $DB_BACKUP_DIR -maxdepth 1 -type f -name "${DB_NAME}_backup_*.dump" -printf '%T@ %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-)
 
 if [ -z "$LATEST_DB_BACKUP" ]; then
-    echo "❌ ОШИБКА: Резервная копия БД не найдена"
+    log_message "❌ ОШИБКА: Резервная копия БД не найдена в $DB_BACKUP_DIR"
 else
-    BACKUP_DATE=$(stat -c %y "$LATEST_DB_BACKUP" | cut -d' ' -f1)
+    BACKUP_DATE_SEC=$(stat -c %Y "$LATEST_DB_BACKUP")
+    BACKUP_DATE_HUMAN=$(date -d @$BACKUP_DATE_SEC +"%Y-%m-%d %H:%M:%S")
     BACKUP_SIZE=$(du -h "$LATEST_DB_BACKUP" | cut -f1)
-    echo "✅ Последняя резервная копия БД: $(basename "$LATEST_DB_BACKUP")"
-    echo "   Дата: $BACKUP_DATE"
-    echo "   Размер: $BACKUP_SIZE"
-    
-    # Проверка актуальности
-    if [[ "$BACKUP_DATE" != "$TODAY" && "$BACKUP_DATE" != "$YESTERDAY" ]]; then
-        echo "⚠️ ПРЕДУПРЕЖДЕНИЕ: Резервная копия БД устарела (более 1 дня)"
+    log_message "✅ Последняя резервная копия БД: $(basename "$LATEST_DB_BACKUP")"
+    log_message "   Дата: $BACKUP_DATE_HUMAN"
+    log_message "   Размер: $BACKUP_SIZE"
+
+    # Проверка актуальности (старше 25 часов)
+    NOW_SEC=$(date +%s)
+    DIFF_SEC=$(( $NOW_SEC - $BACKUP_DATE_SEC ))
+    if [ $DIFF_SEC -gt 90000 ]; then # 25 часов = 90000 секунд
+        log_message "⚠️ ПРЕДУПРЕЖДЕНИЕ: Резервная копия БД старше 25 часов!"
     fi
 fi
 
 # Проверка последнего резервного копирования фотографий
-echo -e "\n--- Резервное копирование фотографий ---"
-if [ -d "$PHOTOS_BACKUP_DIR/$TODAY" ]; then
-    PHOTOS_COUNT=$(find "$PHOTOS_BACKUP_DIR/$TODAY" -type f -name "*.jpg" | wc -l)
-    BACKUP_SIZE=$(du -sh "$PHOTOS_BACKUP_DIR/$TODAY" | cut -f1)
-    echo "✅ Сегодняшнее резервное копирование фотографий присутствует"
-    echo "   Количество фотографий: $PHOTOS_COUNT"
-    echo "   Размер: $BACKUP_SIZE"
-elif [ -d "$PHOTOS_BACKUP_DIR/$YESTERDAY" ]; then
-    PHOTOS_COUNT=$(find "$PHOTOS_BACKUP_DIR/$YESTERDAY" -type f -name "*.jpg" | wc -l)
-    BACKUP_SIZE=$(du -sh "$PHOTOS_BACKUP_DIR/$YESTERDAY" | cut -f1)
-    echo "✅ Вчерашнее резервное копирование фотографий присутствует"
-    echo "   Количество фотографий: $PHOTOS_COUNT"
-    echo "   Размер: $BACKUP_SIZE"
+log_message "--- Резервное копирование фотографий ---"
+LATEST_PHOTO_MARKER=$(find $PHOTOS_BACKUP_DIR -maxdepth 1 -type f -name "last_sync_*" -printf '%T@ %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-)
+
+if [ -z "$LATEST_PHOTO_MARKER" ]; then
+    log_message "❌ ОШИБКА: Маркер последней синхронизации фото не найден в $PHOTOS_BACKUP_DIR"
 else
-    echo "❌ ОШИБКА: Актуальная резервная копия фотографий не найдена"
+    MARKER_DATE_SEC=$(stat -c %Y "$LATEST_PHOTO_MARKER")
+    MARKER_DATE_HUMAN=$(date -d @$MARKER_DATE_SEC +"%Y-%m-%d")
+    log_message "✅ Последняя синхронизация фотографий была: $MARKER_DATE_HUMAN"
+
+    # Проверка актуальности (старше 25 часов)
+    NOW_SEC=$(date +%s)
+    DIFF_SEC=$(( $NOW_SEC - $MARKER_DATE_SEC ))
+    if [ $DIFF_SEC -gt 90000 ]; then # 25 часов
+        log_message "⚠️ ПРЕДУПРЕЖДЕНИЕ: Синхронизация фотографий старше 25 часов!"
+    fi
+
+    # Примерный размер бэкапа фото
+    PHOTOS_BACKUP_SIZE=$(du -sh "$PHOTOS_BACKUP_DIR" | cut -f1)
+    log_message "   Общий размер бэкапа фото: $PHOTOS_BACKUP_SIZE"
 fi
 
+
 # Проверка свободного места на флэшке
-echo -e "\n--- Информация о флэшке ---"
+log_message "--- Информация о флэшке ---"
 SPACE_INFO=$(df -h $USB_MOUNT | grep $USB_MOUNT)
 AVAILABLE=$(echo $SPACE_INFO | awk '{print $4}')
 USED_PERCENT=$(echo $SPACE_INFO | awk '{print $5}')
 
-echo "Свободно: $AVAILABLE"
-echo "Использовано: $USED_PERCENT"
+log_message "Свободно: $AVAILABLE"
+log_message "Использовано: $USED_PERCENT"
 
-if [[ $USED_PERCENT == *"9"* ]]; then
-    echo "⚠️ ПРЕДУПРЕЖДЕНИЕ: На флэшке заканчивается свободное место"
+# Предупреждение, если занято более 90%
+USED_NUM=$(echo $USED_PERCENT | sed 's/%//')
+if [ $USED_NUM -ge 90 ]; then
+    log_message "⚠️ ПРЕДУПРЕЖДЕНИЕ: На флэшке занято $USED_PERCENT места!"
 fi
 
-echo -e "\n=== Проверка завершена ==="
+log_message "=== Проверка завершена ==="
 ```
 
 ```bash
 # Установка прав на выполнение
 sudo chmod +x /usr/local/bin/check_backups.sh
 
-# Проверка статуса резервного копирования
-/usr/local/bin/check_backups.sh
+# Запуск проверки
+sudo /usr/local/bin/check_backups.sh
+
+# Просмотр лога проверки
+cat /var/log/backup_check.log
 ```
-
-## 8. Дополнительные советы по резервному копированию
-
-### 8.1. Обеспечение безопасности данных
-
-* Периодически проверяйте целостность резервных копий
-* Храните резервные копии на нескольких носителях
-* Рассмотрите возможность шифрования резервных копий с помощью команды:
-  ```bash
-  gpg -c --cipher-algo AES256 filename.dump
-  ```
-
-### 8.2. Автоматическая проверка и оповещение
-
-Для получения оповещений о проблемах с резервным копированием, добавьте в crontab:
-
-```bash
-# Ежедневная проверка статуса резервных копий в 9:00 утра
-0 9 * * * /usr/local/bin/check_backups.sh | mail -s "Статус резервного копирования FarmerBot" your@email.com
-```
-
-### 8.3. Восстановление из резервной копии
-
-#### Восстановление базы данных:
-
-```bash
-# Остановите сервер FarmerBot API
-pm2 stop farmerbot-api
-
-# Восстановление из выбранной резервной копии
-sudo -i -u postgres
-pg_restore -c -d farm_bot /mnt/backup_usb/postgres_backups/farm_bot_backup_YYYY-MM-DD_HH-MM-SS.dump
-
-# Перезапустите сервер
-pm2 start farmerbot-api
-```
-
-#### Восстановление фотографий:
-
-```bash
-# Выберите дату резервной копии, например, YYYY-MM-DD
-BACKUP_DATE="YYYY-MM-DD"
-
-# Скопируйте фотографии с флэшки
-rsync -av /mnt/backup_usb/photos_backups/$BACKUP_DATE/ ~/projects/farmerbot-api/uploads/photos/
-```
-
+Вы можете добавить вызов этого скрипта в `cron` для регулярной проверки и отправки результатов на email или в систему мониторинга.
 
 ## 9. Устранение типичных проблем
 
@@ -717,9 +823,10 @@ lsusb
 ls -l /dev/ttyUSB*
 ls -l /dev/ttyACM*
 
-# Назначение прав, если необходимо
+# Назначение прав, если необходимо (может потребоваться udev правило для постоянного решения)
 sudo chmod 666 /dev/ttyUSB0
 sudo chmod 666 /dev/ttyACM0
+# Проверьте, что пользователь состоит в группе dialout (см. Шаг 1.3)
 ```
 
 ### 9.2. Проблемы с камерой
@@ -727,12 +834,15 @@ sudo chmod 666 /dev/ttyACM0
 # Проверка доступных камер
 v4l2-ctl --list-devices
 
-# Проверка поддерживаемых форматов для камеры
+# Проверка поддерживаемых форматов для камеры (замените /dev/video0 на вашу камеру)
 v4l2-ctl --device=/dev/video0 --list-formats-ext
 
-# Перезагрузка модуля камеры Raspberry Pi
-sudo modprobe -r bcm2835-v4l2
-sudo modprobe bcm2835-v4l2
+# Перезагрузка модуля камеры Raspberry Pi (если используется)
+# sudo modprobe -r bcm2835-v4l2
+# sudo modprobe bcm2835-v4l2
+
+# Проверка vcgencmd (для RPi камеры)
+vcgencmd get_camera
 ```
 
 ### 9.3. Проблемы с базой данных
@@ -743,8 +853,12 @@ sudo systemctl status postgresql
 # Перезапуск PostgreSQL
 sudo systemctl restart postgresql
 
-# Сброс пароля пользователя postgres
-sudo -u postgres psql -c "ALTER USER postgres WITH PASSWORD '12344321';"
+# Проверка логов PostgreSQL (путь может отличаться)
+# sudo tail -n 50 /var/log/postgresql/postgresql-XX-main.log 
+
+# Сброс пароля пользователя postgres (если забыли)
+# sudo -u postgres psql -c "ALTER USER postgres WITH PASSWORD '<НОВЫЙ_ПАРОЛЬ>';"
+# Не забудьте обновить .env и ~/.pgpass после сброса!
 ```
 
 ### 9.4. Проблемы с RabbitMQ
@@ -755,67 +869,78 @@ sudo systemctl status rabbitmq-server
 # Перезапуск RabbitMQ
 sudo systemctl restart rabbitmq-server
 
-# Проверка логов
-sudo journalctl -u rabbitmq-server
+# Проверка логов RabbitMQ
+# sudo journalctl -u rabbitmq-server
+# или проверьте файлы в /var/log/rabbitmq/
+
+# Проверка доступных очередей и сообщений (требует rabbitmqctl)
+# sudo rabbitmqctl list_queues name messages_ready messages_unacknowledged
 ```
 
 ### 9.5. Проблемы с сетевым доступом
 ```bash
-# Настройка портов в фаерволе
-sudo apt install -y ufw
-sudo ufw allow 3000/tcp  # Порт API
-sudo ufw enable
-
-# Проверка открытых портов
+# Проверка, слушает ли приложение порт (замените 3000 на ваш порт из .env)
 sudo netstat -tulpn | grep 3000
+
+# Проверка настроек фаервола (если используется ufw)
+sudo ufw status
+
+# Разрешение порта в ufw (если нужно)
+# sudo ufw allow 3000/tcp
+# sudo ufw enable
 ```
 
 ## 10. Дополнительная информация
 
 ### 10.1. Важные URL и порты
-- Web-интерфейс API: http://localhost:3000
-- Документация API Swagger: http://localhost:3000/api-docs
-- При доступе с другого компьютера: http://[IP-адрес-raspberry-pi]:3000
+- Web-интерфейс API: `http://<IP-АДРЕС_RASPBERRY_PI>:<ПОРТ_API>` (например, `http://192.168.1.100:3000`)
+- Документация API Swagger: `http://<IP-АДРЕС_RASPBERRY_PI>:<ПОРТ_API>/api-docs`
+- Веб-интерфейс PostgreSQL (Adminer, если установлен): `http://<IP-АДРЕС_RASPBERRY_PI>/adminer.php`
 
 ### 10.2. Типы ролей API-ключей
-- `admin` - администратор (полный доступ)
-- `read_only` - только чтение данных
-- `management` - управление устройствами (без прав администратора)
+- `admin` - администратор (полный доступ ко всем маршрутам API).
+- `management` - управление (создание/редактирование устройств, отправка команд, но без доступа к управлению API-ключами).
+- `read_only` - только чтение (только GET-запросы к API).
 
-### 10.3. Структура директорий
-- `/src` - исходный код приложения
-- `/uploads/photos` - хранилище фотографий
-- `/logs` - журналы работы приложения
-- `/test` - автотесты
+### 10.3. Структура директорий проекта
+- `/src` - исходный код приложения (контроллеры, модели, модули, маршруты и т.д.).
+- `/configs` - конфигурационные файлы (`storage.json`, `interfaces/*.json`).
+- `/uploads/photos` - хранилище фотографий, созданных камерами.
+- `/logs` - файлы журналов (логов) работы приложения.
+- `/test` - автоматические тесты.
+- `/scripts` - вспомогательные скрипты (инициализация БД, ключей).
 
 ### 10.4. Полезные команды
 ```bash
 # Проверка свободного места на диске
 df -h
 
-# Мониторинг использования ресурсов системы
+# Мониторинг использования ресурсов системы (установите, если нет: sudo apt install htop)
 htop
 
 # Просмотр последних логов сервера (подставьте текущую дату)
 tail -f logs/combined-$(date +"%Y-%m-%d").log
 
 # Создание дополнительных API-ключей
-nano .env  # Отредактировать API_KEYS в формате ключ:роль,ключ:роль
-npm run create-keys
+# 1. Добавьте ключ:роль в переменную API_KEYS в файле .env
+# nano .env
+# 2. Перезапустите скрипт создания ключей (не удалит существующие)
+# npm run create-keys
 
 # Проверка состояния и версии Node.js
 node -v
 npm -v
 
-# Проверка статуса всех сервисов
-systemctl status postgresql rabbitmq-server
+# Проверка статуса всех системных служб
+systemctl status postgresql rabbitmq-server apache2 # (если установлен Adminer)
 
 # Просмотр подключенных USB-устройств
 lsusb
-```
 
-> ❗ **Важное примечание:** Рекомендуется создавать API-ключи достаточной длины и сложности, например случайные строки длиной минимум 16 символов. Никогда не используйте простые слова как API-ключи в продакшн-окружении!
+# Просмотр сообщений ядра (полезно при проблемах с оборудованием)
+dmesg | tail
+```
 
 ---
 
-Эта инструкция содержит все необходимые шаги для установки и настройки FarmerBot API на Raspberry Pi или другой системе Linux. В случае возникновения проблем с конкретным оборудованием, может потребоваться дополнительная настройка.
+> ❗ **Важное примечание:** Рекомендуется создавать API-ключи достаточной длины и сложности, например случайные строки длиной минимум 16 символов. Никогда не используйте простые слова как API-ключи в продакшн-окружении! Используйте `.env` файл только для локальной разработки или обеспечьте его безопасное хранение и управление на сервере. Перед созданием устройств проверьте и при необходимости скорректируйте глобальные настройки в файлах конфигурации интерфейсов (особенно `RS485.json`).

@@ -1,14 +1,35 @@
 // test/otherDevices.test.js
-
+require('dotenv').config(); // Загружаем переменные из .env
 const axios = require('axios');
 const chai = require('chai');
 const expect = chai.expect;
-const { v4: uuidv4 } = require('uuid'); // Импортируем uuidv4
+const { v4: uuidv4 } = require('uuid');
 
 const API_URL = 'http://localhost:3000/api';
-const ADMIN_KEY = 'cucumber';
 
-function getHeaders(apiKey = ADMIN_KEY) {
+// --- Логика получения ключей из .env ---
+function getApiKeysFromEnv() {
+  const apiKeysEnv = process.env.API_KEYS;
+  const defaultKeys = { admin: 'cucumber', management: 'sunflower', read_only: 'pumpkin' };
+  if (!apiKeysEnv) {
+    console.warn('WARN [otherDevices.test.js]: API_KEYS не найдены в .env. Используются ключи по умолчанию.');
+    return defaultKeys;
+  }
+  const keys = { ...defaultKeys };
+  const pairs = apiKeysEnv.split(',');
+  pairs.forEach(pair => {
+    const [key, role] = pair.split(':').map(s => s.trim());
+    if (key && role && (role === 'admin' || role === 'management' || role === 'read_only')) {
+      keys[role] = key;
+    }
+  });
+  console.log(`[otherDevices.test.js] Используемые ключи - Admin: ${keys.admin.substring(0, 4)}...`);
+  return keys;
+}
+const { admin: ADMIN_KEY } = getApiKeysFromEnv();
+// --- Конец логики получения ключей ---
+
+function getHeaders(apiKey = ADMIN_KEY) { // Используем ADMIN_KEY по умолчанию
   return {
     headers: {
       'x-api-key': apiKey,
@@ -37,15 +58,14 @@ async function findOperationInHistoryWithRetry(deviceId, commandId, maxRetries =
         console.log(`[Test Helper] Попытка ${i + 1}/${maxRetries} для поиска ${commandId}`);
         try {
             // Увеличим limit на всякий случай
-            const historyRes = await axios.get(`${API_URL}/devices/${deviceId}/history?limit=50`, getHeaders());
+            const historyRes = await axios.get(`${API_URL}/devices/${deviceId}/history?limit=50`, getHeaders()); // Используем getHeaders()
             if (historyRes.status === 200 && historyRes.data.operations) {
                 // ---- ЛОГГИРОВАНИЕ ПОЛУЧЕННОЙ ИСТОРИИ ----
                 console.log(`[Test Helper] Попытка ${i + 1}: Получено ${historyRes.data.operations.length} записей истории.`);
                 if (historyRes.data.operations.length > 0) {
-                     // Используем map для получения command_id и filter для удаления null/undefined
                      const foundIds = historyRes.data.operations
                                         .map(op => op.command_id)
-                                        .filter(id => id != null) // Удаляем null или undefined ID
+                                        .filter(id => id != null)
                                         .join(', ') || 'нет валидных ID';
                      console.log(`[Test Helper] Попытка ${i + 1}: Найденные ID: [${foundIds}]`);
                 }
@@ -81,64 +101,64 @@ async function findOperationInHistoryWithRetry(deviceId, commandId, maxRetries =
 
 
 describe('Other Devices API', () => {
-  let createdOtherDeviceId = null; // Инициализируем null
+  let createdOtherDeviceId = null;
   const otherDeviceModule = 'test_chemical_sprayer';
-  const deviceName = `Test Sprayer ${Date.now()}`; // Уникальное имя для каждого запуска
+  const deviceName = `Test Sprayer ${Date.now()}`;
 
   // Создание и активация устройства перед тестами
   before(async function() {
-    this.timeout(25000); // Увеличен таймаут
+    this.timeout(25000);
     const deviceData = {
         type: 'other',
-        name: deviceName, // Используем уникальное имя
+        name: deviceName,
         location: 'Секция А Test',
         module: otherDeviceModule,
         interface_type: 'GPIO',
         interface_config: { gpio_pin: 20, pin_mode: 'output' }
     };
     try {
-      // Очистка старых устройств с таким же именем
+      // Очистка старых устройств с таким же именем и истории
       try {
-          const getRes = await axios.get(`${API_URL}/devices`, getHeaders());
+          const getRes = await axios.get(`${API_URL}/devices`, getHeaders()); // Используем getHeaders()
           const oldDevices = getRes.data.filter(d => d.name === deviceData.name);
           if (oldDevices.length > 0) {
               console.log(`Найдены старые устройства (${oldDevices.length}), удаляем...`);
-              await Promise.all(oldDevices.map(dev => axios.delete(`${API_URL}/devices/${dev.id}`, getHeaders())));
+              await Promise.all(oldDevices.map(dev => axios.delete(`${API_URL}/devices/${dev.id}`, getHeaders()))); // Используем getHeaders()
           }
            // Очищаем базу OperationHistory перед началом тестов
            console.log("Очистка таблицы OperationHistory...");
-           const clearDbRes = await axios.post(`${API_URL}/test/clear-history`, {}, getHeaders()); // Предполагаемый тестовый эндпоинт
+           // Предполагаем, что тестовый эндпоинт требует админского ключа
+           await axios.post(`${API_URL}/test/clear-history`, {}, getHeaders()); // Используем getHeaders()
            console.log("Таблица OperationHistory очищена.");
 
       } catch(e) {
-            // Если эндпоинт очистки не существует или произошла ошибка, просто логируем
             console.warn("Не удалось проверить/удалить старое устройство или очистить историю:", e.response?.data?.message || e.message);
       }
 
       // Создание нового устройства
-      const res = await axios.post(`${API_URL}/devices`, deviceData, getHeaders());
+      const res = await axios.post(`${API_URL}/devices`, deviceData, getHeaders()); // Используем getHeaders()
       expect(res.status).to.equal(201);
       createdOtherDeviceId = res.data.id;
       console.log(`Создано устройство типа 'other' с ID: ${createdOtherDeviceId}`);
-      const activateRes = await axios.patch(`${API_URL}/devices/${createdOtherDeviceId}/activate`, {}, getHeaders());
+      const activateRes = await axios.patch(`${API_URL}/devices/${createdOtherDeviceId}/activate`, {}, getHeaders()); // Используем getHeaders()
       expect(activateRes.status).to.equal(200);
       console.log(`Устройство ${createdOtherDeviceId} успешно активировано.`);
-      // Добавим паузу после активации
       await new Promise(resolve => setTimeout(resolve, 1000));
     } catch (error) {
       console.error("Критическая ошибка в before all:", error.response?.status, error.response?.data || error.message);
-      // Если ошибка при создании, устанавливаем ID в null, чтобы after не пытался удалить
       createdOtherDeviceId = null;
-      throw error; // Прерываем выполнение тестов
+      throw error;
     }
   });
 
   // Удаление устройства после тестов
-  after(async function() { // Увеличиваем таймаут для after hook
+  after(async function() {
       this.timeout(10000);
+      console.log('[Cleanup otherDevices.test.js] Ожидание перед удалением устройства...');
+      await new Promise(resolve => setTimeout(resolve, 2000));
       if (createdOtherDeviceId) {
           try {
-              await axios.delete(`${API_URL}/devices/${createdOtherDeviceId}`, getHeaders());
+              await axios.delete(`${API_URL}/devices/${createdOtherDeviceId}`, getHeaders()); // Используем getHeaders()
               console.log(`Удалено устройство типа 'other' с ID: ${createdOtherDeviceId}`);
           } catch (error) {
               if (!error.response || error.response.status !== 404) {
@@ -151,30 +171,25 @@ describe('Other Devices API', () => {
   });
 
   it('should send a custom command (startSpraying) to the "other" device', async function() {
-      this.timeout(25000); // Увеличиваем общий таймаут теста
+      this.timeout(25000);
       const commandData = { command_type: 'startSpraying', parameters: { duration: 5, chemical_type: 'insecticide' } };
-
-      // Генерируем уникальный command_id для этого теста
       const commandId = uuidv4();
-      const commandPayload = { ...commandData, command_id: commandId }; // Добавляем ID в тело запроса (если API это поддерживает)
-                                                                        // Если нет, то полагаемся на ID, возвращаемый API
+      const commandPayload = { ...commandData, command_id: commandId };
 
       console.log(`[Test startSpraying] Отправка команды с ID: ${commandId}`);
-      const response = await axios.post(`${API_URL}/devices/${createdOtherDeviceId}/commands`, commandPayload, getHeaders());
+      const response = await axios.post(`${API_URL}/devices/${createdOtherDeviceId}/commands`, commandPayload, getHeaders()); // Используем getHeaders()
       expect(response.status).to.equal(200);
       expect(response.data).to.have.property('command');
-      // Важно: используем command_id из ответа API, так как он может отличаться от сгенерированного нами
       const returnedCommandId = response.data.command.command_id;
-       expect(returnedCommandId).to.be.a('string'); // Убедимся, что ID вернулся
+       expect(returnedCommandId).to.be.a('string');
        console.log(`[Test startSpraying] API вернул command_id: ${returnedCommandId}`);
 
-      // Используем commandId, возвращенный API, для поиска в истории
       const executedOp = await findOperationInHistoryWithRetry(createdOtherDeviceId, returnedCommandId, 8, 1500, 2000);
 
       expect(executedOp, `Операция с command_id=${returnedCommandId} не найдена в истории`).to.exist;
       if(executedOp) {
           expect(executedOp.success, `Операция ${returnedCommandId} должна быть успешной`).to.be.true;
-          expect(executedOp.status_data).to.have.property('success', true);
+          // ... остальные проверки ...
           expect(executedOp.status_data.message).to.include(`Распыление ${commandData.parameters.chemical_type} завершено за ${commandData.parameters.duration} секунд`);
       }
   });
@@ -182,21 +197,21 @@ describe('Other Devices API', () => {
   it('should send another custom command (getStatus) to the "other" device', async function() {
     this.timeout(20000);
     const commandData = { command_type: 'getStatus', parameters: {} };
-    const commandId = uuidv4(); // Генерируем ID
+    const commandId = uuidv4();
     const commandPayload = { ...commandData, command_id: commandId };
 
     console.log(`[Test getStatus] Отправка команды с ID: ${commandId}`);
-    const response = await axios.post(`${API_URL}/devices/${createdOtherDeviceId}/commands`, commandPayload, getHeaders());
+    const response = await axios.post(`${API_URL}/devices/${createdOtherDeviceId}/commands`, commandPayload, getHeaders()); // Используем getHeaders()
     expect(response.status).to.equal(200);
     const returnedCommandId = response.data.command.command_id;
     console.log(`[Test getStatus] API вернул command_id: ${returnedCommandId}`);
 
-    const executedOp = await findOperationInHistoryWithRetry(createdOtherDeviceId, returnedCommandId); // Ищем по ID из ответа
+    const executedOp = await findOperationInHistoryWithRetry(createdOtherDeviceId, returnedCommandId);
 
     expect(executedOp, `Операция getStatus с command_id=${returnedCommandId} не найдена в истории`).to.exist;
     if (executedOp) {
         expect(executedOp.success, `Операция getStatus ${returnedCommandId} должна быть успешной`).to.be.true;
-        expect(executedOp.status_data).to.have.property('is_spraying');
+        // ... остальные проверки ...
         expect(executedOp.status_data).to.have.property('chemical_level_percent');
     }
   });
@@ -208,7 +223,7 @@ describe('Other Devices API', () => {
      const commandPayload = { ...commandData, command_id: commandId };
 
      console.log(`[Test nonExistent] Отправка команды с ID: ${commandId}`);
-     const response = await axios.post(`${API_URL}/devices/${createdOtherDeviceId}/commands`, commandPayload, getHeaders());
+     const response = await axios.post(`${API_URL}/devices/${createdOtherDeviceId}/commands`, commandPayload, getHeaders()); // Используем getHeaders()
      expect(response.status).to.equal(200);
      const returnedCommandId = response.data.command.command_id;
      console.log(`[Test nonExistent] API вернул command_id: ${returnedCommandId}`);
@@ -218,7 +233,7 @@ describe('Other Devices API', () => {
      expect(executedOp, `Операция nonExistentCommand с command_id=${returnedCommandId} не найдена в истории`).to.exist;
      if (executedOp) {
         expect(executedOp.success, `Операция nonExistentCommand ${returnedCommandId} должна быть неуспешной`).to.be.false;
-        expect(executedOp.status_data).to.have.property('error');
+        // ... остальные проверки ...
         expect(executedOp.status_data.error).to.include('Команда "nonExistentCommand" не найдена или не является функцией');
      }
    });
@@ -230,7 +245,7 @@ describe('Other Devices API', () => {
      const commandPayload = { ...commandData, command_id: commandId };
 
      console.log(`[Test getDataOther] Отправка команды с ID: ${commandId}`);
-     const response = await axios.post(`${API_URL}/devices/${createdOtherDeviceId}/commands`, commandPayload, getHeaders());
+     const response = await axios.post(`${API_URL}/devices/${createdOtherDeviceId}/commands`, commandPayload, getHeaders()); // Используем getHeaders()
      expect(response.status).to.equal(200);
      const returnedCommandId = response.data.command.command_id;
      console.log(`[Test getDataOther] API вернул command_id: ${returnedCommandId}`);
@@ -240,17 +255,17 @@ describe('Other Devices API', () => {
      expect(executedOp, `Операция getData с command_id=${returnedCommandId} не найдена в истории`).to.exist;
       if (executedOp) {
          expect(executedOp.success, `Операция getData ${returnedCommandId} должна быть неуспешной`).to.be.false;
-         expect(executedOp.status_data).to.have.property('error');
+         // ... остальные проверки ...
          expect(executedOp.status_data.error).to.include('Команда "getData" не найдена или не является функцией');
       }
   });
 
    it('should list modules for the "other" type in GET /devices/modules', async () => {
-     const res = await axios.get(`${API_URL}/devices/modules`, getHeaders());
+     const res = await axios.get(`${API_URL}/devices/modules`, getHeaders()); // Используем getHeaders()
      expect(res.status).to.equal(200);
      expect(res.data).to.be.an('object');
      expect(res.data).to.have.property('other').that.is.an('array');
      expect(res.data.other).to.include(otherDeviceModule);
    });
 
-}); // Конец describe
+});

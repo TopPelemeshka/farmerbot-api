@@ -21,6 +21,18 @@ const QUEUE_NAME = 'commands_queue';
 const deviceCommandsMap = new Map();
 const PREFETCH_COUNT = 10; // Можно оставить 10 или вернуть к 1, если наблюдаются проблемы
 
+
+const deviceTypeToOperationTypeMap = {
+  sensor: 'sensor',
+  camera: 'camera',
+  lamp: 'lamps', // <--- Вот здесь исправление
+  irrigation: 'irrigation',
+  ventilation: 'ventilation',
+  manipulator: 'manipulator',
+  other: 'other'
+};
+
+
 /**
  * Сохраняет результат выполнения команды в OperationHistory.
  * Обрабатывает специфичные типы данных, такие как SensorData и Photo.
@@ -32,7 +44,8 @@ const PREFETCH_COUNT = 10; // Можно оставить 10 или вернут
 async function saveOperationResult(device, command, result, success) {
     // Определяем ID устройства и тип операции, даже если устройство не найдено
     const deviceId = device ? device.id : command.device_id;
-    const operationType = device ? (device.type || 'unknown') : (command.type || 'unknown');
+    const deviceType = device ? device.type : command.type || 'unknown';
+    const operationType = deviceTypeToOperationTypeMap[deviceType] || 'other'; // Используем 'other' по умолчанию
 
     try {
         let statusData = result; // По умолчанию сохраняем весь результат
@@ -67,6 +80,11 @@ async function saveOperationResult(device, command, result, success) {
             } else if (device.type === 'camera' && command.command_type === 'getPhoto' && result?.path) {
                 // Обрабатываем результат фото
                  try {
+                    const tempFilePath = result.path;
+                    if (!fs.existsSync(tempFilePath)) {
+                       throw new Error(`Временный файл фото не найден: ${tempFilePath}`);
+                    }
+
                     const processedPhoto = await photoProcessor.processPhoto(
                         result.path, // Путь к временному файлу фото
                         device.id,
@@ -79,14 +97,13 @@ async function saveOperationResult(device, command, result, success) {
                     );
 
                     // Удаляем временный файл, если он отличается от сохраненного и существует
-                    const finalOriginalPath = path.join(process.cwd(), 'uploads', processedPhoto.path);
-                    if (result.path !== finalOriginalPath && fs.existsSync(result.path)) {
-                        try {
-                            fs.unlinkSync(result.path);
-                            logger.debug(`[SAVE_HISTORY] Удален временный файл фото: ${result.path}`);
-                        } catch (unlinkError) {
-                            logger.warn(`[SAVE_HISTORY] Не удалось удалить временный файл ${result.path}: ${unlinkError.message}`);
-                        }
+                    if (fs.existsSync(tempFilePath)) {
+                      try {
+                          fs.unlinkSync(tempFilePath);
+                          logger.debug(`[SAVE_HISTORY] Удален временный файл фото: ${tempFilePath}`);
+                      } catch (unlinkError) {
+                          logger.warn(`[SAVE_HISTORY] Не удалось удалить временный файл ${tempFilePath}: ${unlinkError.message}`);
+                      }
                     }
 
                     // Сохраняем информацию о фото в БД
@@ -115,8 +132,9 @@ async function saveOperationResult(device, command, result, success) {
                     success = false; // Отмечаем операцию как неуспешную
                      // Попытка удалить временный файл, если он остался
                      if (result?.path && fs.existsSync(result.path)) {
-                         try { fs.unlinkSync(result.path); } catch (e) { /* игнор */ }
-                     }
+                      try { fs.unlinkSync(result.path); logger.debug(`[SAVE_HISTORY] Удален временный файл фото (после ошибки): ${result.path}`); }
+                      catch (e) { logger.warn(`[SAVE_HISTORY] Не удалось удалить временный файл ${result.path} (после ошибки): ${e.message}`); }
+                    }
                 }
             }
             // ... (другие типы, если нужно добавить специфичную логику сохранения) ...
