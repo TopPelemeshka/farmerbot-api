@@ -25,7 +25,7 @@ const combinedRotateTransport = new DailyRotateFile({
 
 // Создание логгера с настройками
 const logger = createLogger({
-  level: 'info', // Минимальный уровень логирования
+  level: process.env.LOG_LEVEL || 'info', // Уровень по умолчанию 'info'
   format: format.combine(
     format.timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }),
     format.printf(

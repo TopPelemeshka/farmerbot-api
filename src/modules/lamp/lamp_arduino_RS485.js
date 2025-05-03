@@ -1,9 +1,9 @@
-// src/modules/ventilation/lamp_arduino_RS485.js
+// src/modules/lamp/lamp_arduino_RS485.js
 
 const { SerialPort } = require('serialport');
 const logger = require('../../utils/logger');
 
-// --- Вспомогательная функция для взаимодействия с портом ---
+// --- Вспомогательная функция для взаимодействия с портом (обновленная) ---
 const sendCommandToDevice = async (device, interfaceInfo, command) => {
   return new Promise((resolve, reject) => {
     if (interfaceInfo.type !== 'RS485') {
@@ -30,10 +30,25 @@ const sendCommandToDevice = async (device, interfaceInfo, command) => {
     let responseBuffer = Buffer.alloc(0);
     let responseReceived = false;
     let connectionEstablished = false;
+    let isPortOpen = false; // Флаг
+
+    // Функция для безопасного закрытия порта
+    const closePortIfNeeded = (context) => {
+        if (isPortOpen && port.isOpen) {
+            port.close((closeErr) => {
+                if (closeErr) logger.warn(`[LAMP_RS485] Ошибка при закрытии порта (${context}): ${closeErr.message}`);
+                else logger.debug(`[LAMP_RS485] Порт закрыт (${context}).`);
+                isPortOpen = false;
+            });
+        } else if (isPortOpen && !port.isOpen) {
+            isPortOpen = false;
+        }
+    };
 
     const responseTimeout = setTimeout(() => {
       if (!responseReceived) {
-        port.close();
+        logger.warn(`[LAMP_RS485] Таймаут ожидания ответа от устройства ${deviceAddress}`);
+        closePortIfNeeded('timeout');
         reject(new Error(`Таймаут ожидания ответа от устройства ${deviceAddress}`));
       }
     }, timeout);
@@ -41,6 +56,7 @@ const sendCommandToDevice = async (device, interfaceInfo, command) => {
     port.on('error', (err) => {
       clearTimeout(responseTimeout);
       logger.error(`[LAMP_RS485] Ошибка порта ${portName}: ${err.message}`);
+      isPortOpen = false;
       reject(err);
     });
 
@@ -50,7 +66,8 @@ const sendCommandToDevice = async (device, interfaceInfo, command) => {
         logger.error(`[LAMP_RS485] Не удалось открыть порт ${portName}: ${err.message}`);
         return reject(err);
       }
-       connectionEstablished = true;
+      isPortOpen = true;
+      connectionEstablished = true;
       logger.info(`[LAMP_RS485] Порт ${portName} открыт.`);
 
       const expectedLength = 4; // Ожидаем 4 байта: адрес, статус, состояние, мощность
@@ -60,7 +77,7 @@ const sendCommandToDevice = async (device, interfaceInfo, command) => {
         if (responseBuffer.length >= expectedLength) {
           responseReceived = true;
           clearTimeout(responseTimeout);
-          port.close();
+          closePortIfNeeded('data received'); // Закрываем порт
 
           if (responseBuffer[0] !== deviceAddress) {
             logger.error(`[LAMP_RS485] Ответ от другого устройства: ${responseBuffer[0]}`);
@@ -104,8 +121,8 @@ const sendCommandToDevice = async (device, interfaceInfo, command) => {
       port.write(message, (writeErr) => {
         if (writeErr) {
           clearTimeout(responseTimeout);
-          port.close();
           logger.error(`[LAMP_RS485] Ошибка отправки: ${writeErr.message}`);
+          closePortIfNeeded('write error');
           return reject(writeErr);
         }
         port.drain((drainErr) => {
@@ -116,7 +133,7 @@ const sendCommandToDevice = async (device, interfaceInfo, command) => {
     });
      // Доп. проверка открытия порта
      setTimeout(() => {
-         if (!connectionEstablished) {
+         if (!connectionEstablished && !isPortOpen) {
              clearTimeout(responseTimeout);
              logger.error(`[LAMP_RS485] Порт ${portName} не открылся за 5 секунд.`);
              reject(new Error(`Не удалось открыть порт ${portName}`));
@@ -125,7 +142,7 @@ const sendCommandToDevice = async (device, interfaceInfo, command) => {
   });
 };
 
-// --- Обработчики команд ---
+// --- Обработчики команд (остаются без изменений) ---
 
 const turnOnHandler = async (device, parameters, interfaceInfo) => {
   let power = parameters?.power ?? 100;

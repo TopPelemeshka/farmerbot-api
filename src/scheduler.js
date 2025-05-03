@@ -3,14 +3,59 @@
 const cron = require('node-cron');
 const Schedule = require('./models/schedule');
 const Device = require('./models/device');
+const ApiKey = require('./models/apiKey');
 const { sendCommand } = require('./producers/sendCommand');
 const OperationHistory = require('./models/operationHistory');
 const logger = require('./utils/logger');
 const commandsConfig = require('./config/commands');
 const diskSpaceManager = require('./utils/diskSpaceManager');
+const { createNotification } = require('./services/notificationService');
+
+const API_KEY_EXPIRATION_DAYS = 360; // Дней до "устаревания" ключа
 
 // Функция для запуска планировщика
 const startScheduler = async () => {
+
+  // --- Новая задача: Проверка возраста API ключей (раз в день в 3:00 ночи) ---
+  cron.schedule('0 3 * * *', async () => {
+    logger.info('[Scheduler] Запуск плановой проверки возраста API-ключей...');
+    try {
+      const expirationDate = new Date();
+      expirationDate.setDate(expirationDate.getDate() - API_KEY_EXPIRATION_DAYS);
+
+      const oldKeys = await ApiKey.findAll({
+        where: {
+          // Ищем ключи, созданные ИЛИ обновленные более X дней назад
+          // Используем updatedAt, т.к. оно обновляется и при создании
+          updatedAt: {
+            [Op.lt]: expirationDate
+          },
+          is_enabled: true // Проверяем только активные ключи
+        },
+        attributes: ['key', 'description', 'role', 'updatedAt'], // Запрашиваем нужные поля
+      });
+
+      if (oldKeys.length > 0) {
+        logger.warn(`[Scheduler] Найдено ${oldKeys.length} активных API-ключей, которые не обновлялись более ${API_KEY_EXPIRATION_DAYS} дней.`);
+        for (const key of oldKeys) {
+          const maskedKey = key.key.substring(0, 4) + '...'; // Маскируем ключ для сообщения
+          await createNotification(
+            'security',
+            'warning',
+            `API-ключ "${key.description || maskedKey}" (Роль: ${key.role}) не обновлялся с ${key.updatedAt.toISOString().slice(0, 10)}. Рекомендуется сменить ключ.`,
+            { id: key.key, type: 'key' } // Связываем с ключом
+          );
+        }
+      } else {
+        logger.info('[Scheduler] Активных устаревших API-ключей не найдено.');
+      }
+    } catch (error) {
+      logger.error(`[Scheduler] Ошибка при проверке возраста API-ключей: ${error.message}`);
+      // Создаем общее уведомление об ошибке проверки
+      await createNotification('system', 'error', `Ошибка при проверке возраста API-ключей: ${error.message}`);
+    }
+  });
+
   // Планировщик для интервалов (датчики и камеры)
   cron.schedule('* * * * *', async () => {
     // Этот блок выполняется каждую минуту
@@ -215,30 +260,59 @@ const startScheduler = async () => {
   cron.schedule('0 * * * *', async () => {
     try {
       logger.info('Запуск плановой проверки свободного места на диске...');
-      
-      const { freeSpace, totalSpace, usedPercentage } = await diskSpaceManager.getDiskSpace({ forceRefresh: true });
+      const diskSpace = await diskSpaceManager.getDiskSpace({ forceRefresh: true });
       const settings = diskSpaceManager.getStorageSettings();
-      
-      logger.info(`Свободное место: ${freeSpace.toFixed(2)} МБ из ${totalSpace.toFixed(2)} МБ (${usedPercentage.toFixed(1)}% использовано)`);
-      
-      // Проверяем уровень свободного места
-      if (freeSpace < settings.MIN_FREE_SPACE_MB) {
-        logger.warn(`Критически мало свободного места: ${freeSpace.toFixed(2)} МБ`);
-        
-        // Если включена автоочистка, выполняем её
+
+      // Проверяем на ошибку получения данных о диске
+      if (diskSpace.error) {
+          logger.error(`Плановая проверка: ${diskSpace.error}`);
+          await createNotification(
+              'storage',
+              'error',
+              `Не удалось проверить свободное место на диске: ${diskSpace.error}`
+          );
+          return; // Выходим, если не можем проверить
+      }
+
+      logger.info(`Свободное место: ${diskSpace.freeSpace.toFixed(2)} МБ из ${diskSpace.totalSpace.toFixed(2)} МБ (${diskSpace.usedPercentage.toFixed(1)}% использовано)`);
+
+      // --- Генерация уведомлений ---
+      let notificationMessage = null;
+      let notificationLevel = 'info';
+      let notificationType = 'storage';
+
+      if (diskSpace.freeSpace < settings.MIN_FREE_SPACE_MB) {
+        notificationLevel = 'error'; // Критично - уровень error
+        notificationMessage = `Критически мало свободного места: ${diskSpace.freeSpace.toFixed(2)} МБ (${diskSpace.usedPercentage.toFixed(1)}% занято). Автоочистка ${settings.AUTO_CLEANUP_ENABLED ? 'будет запущена' : 'отключена'}.`;
+        logger.error(notificationMessage); // Логируем как ошибку
+
+        // Запускаем очистку, если включена
         if (settings.AUTO_CLEANUP_ENABLED) {
           logger.info('Запуск автоматической очистки старых фотографий...');
           const result = await diskSpaceManager.cleanupOldPhotos();
-          
           logger.info(`Автоочистка завершена. Удалено фотографий: ${result.photosDeleted}, освобождено: ${result.spaceFreed.toFixed(2)} МБ`);
-        } else {
-          logger.warn('Автоматическая очистка отключена. Рекомендуется освободить место вручную.');
+          // Можно создать еще одно уведомление об успешной очистке (уровень info)
+          await createNotification('storage', 'info', `Автоочистка завершена. Удалено ${result.photosDeleted} фото.`);
         }
-      } else if (freeSpace < settings.WARNING_THRESHOLD_MB) {
-        logger.warn(`Мало свободного места: ${freeSpace.toFixed(2)} МБ`);
+
+      } else if (diskSpace.freeSpace < settings.WARNING_THRESHOLD_MB) {
+        notificationLevel = 'warning'; // Предупреждение
+        notificationMessage = `Мало свободного места: ${diskSpace.freeSpace.toFixed(2)} МБ (${diskSpace.usedPercentage.toFixed(1)}% занято).`;
+        logger.warn(notificationMessage); // Логируем как предупреждение
       }
+
+      // Создаем уведомление ТОЛЬКО если есть сообщение (т.е. есть warning или error)
+      // Внутри cron задачи для проверки диска
+      if (notificationMessage) {
+          // Связанной сущности нет
+          await createNotification(notificationType, notificationLevel, notificationMessage);
+      }
+      // --- Конец генерации уведомлений ---
+
     } catch (error) {
-      logger.error(`Ошибка при проверке свободного места: ${error.message}`);
+      logger.error(`Ошибка при плановой проверке свободного места: ${error.message}`);
+      // Создаем уведомление об ошибке проверки
+      await createNotification('storage', 'error', `Ошибка при плановой проверке свободного места: ${error.message}`);
     }
   });
 

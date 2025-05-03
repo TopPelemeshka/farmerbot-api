@@ -3,7 +3,7 @@
 const { SerialPort } = require('serialport');
 const logger = require('../../utils/logger');
 
-// --- Вспомогательная функция для взаимодействия с портом ---
+// --- Вспомогательная функция для взаимодействия с портом (обновленная) ---
 const sendCommandToDevice = async (device, interfaceInfo, command) => {
   return new Promise((resolve, reject) => {
     if (interfaceInfo.type !== 'RS485') {
@@ -30,10 +30,25 @@ const sendCommandToDevice = async (device, interfaceInfo, command) => {
     let responseBuffer = Buffer.alloc(0);
     let responseReceived = false;
     let connectionEstablished = false;
+    let isPortOpen = false; // Флаг
+
+    // Функция для безопасного закрытия порта
+    const closePortIfNeeded = (context) => {
+        if (isPortOpen && port.isOpen) {
+            port.close((closeErr) => {
+                if (closeErr) logger.warn(`[IRRIGATION_RS485] Ошибка при закрытии порта (${context}): ${closeErr.message}`);
+                else logger.debug(`[IRRIGATION_RS485] Порт закрыт (${context}).`);
+                isPortOpen = false;
+            });
+        } else if (isPortOpen && !port.isOpen) {
+            isPortOpen = false;
+        }
+    };
 
     const responseTimeout = setTimeout(() => {
       if (!responseReceived) {
-        port.close();
+        logger.warn(`[IRRIGATION_RS485] Таймаут ожидания ответа от устройства ${deviceAddress}`);
+        closePortIfNeeded('timeout');
         reject(new Error(`Таймаут ожидания ответа от устройства ${deviceAddress}`));
       }
     }, timeout);
@@ -41,6 +56,7 @@ const sendCommandToDevice = async (device, interfaceInfo, command) => {
     port.on('error', (err) => {
       clearTimeout(responseTimeout);
       logger.error(`[IRRIGATION_RS485] Ошибка порта ${portName}: ${err.message}`);
+      isPortOpen = false;
       reject(err);
     });
 
@@ -50,6 +66,7 @@ const sendCommandToDevice = async (device, interfaceInfo, command) => {
         logger.error(`[IRRIGATION_RS485] Не удалось открыть порт ${portName}: ${err.message}`);
         return reject(err);
       }
+      isPortOpen = true;
       connectionEstablished = true;
       logger.info(`[IRRIGATION_RS485] Порт ${portName} открыт.`);
 
@@ -57,10 +74,10 @@ const sendCommandToDevice = async (device, interfaceInfo, command) => {
 
       port.on('data', (data) => {
         responseBuffer = Buffer.concat([responseBuffer, data]);
-        if (responseBuffer.length >= expectedLength || responseBuffer.length > 20) {
+        if (responseBuffer.length >= expectedLength || responseBuffer.length > 20) { // Добавлено > 20 для страховки
           responseReceived = true;
           clearTimeout(responseTimeout);
-          port.close(); // Закрываем порт сразу после получения достаточного ответа
+          closePortIfNeeded('data received'); // Закрываем порт сразу после получения достаточного ответа
 
           if (responseBuffer.length < 4 || responseBuffer[0] !== deviceAddress) {
             logger.error(`[IRRIGATION_RS485] Некорректный ответ: ${responseBuffer.toString('hex')}`);
@@ -106,8 +123,8 @@ const sendCommandToDevice = async (device, interfaceInfo, command) => {
       port.write(message, (writeErr) => {
         if (writeErr) {
           clearTimeout(responseTimeout);
-          port.close();
           logger.error(`[IRRIGATION_RS485] Ошибка отправки: ${writeErr.message}`);
+          closePortIfNeeded('write error');
           return reject(writeErr);
         }
         port.drain((drainErr) => {
@@ -118,7 +135,7 @@ const sendCommandToDevice = async (device, interfaceInfo, command) => {
     });
      // Доп. проверка открытия порта
      setTimeout(() => {
-         if (!connectionEstablished) {
+         if (!connectionEstablished && !isPortOpen) {
              clearTimeout(responseTimeout);
              logger.error(`[IRRIGATION_RS485] Порт ${portName} не открылся за 5 секунд.`);
              reject(new Error(`Не удалось открыть порт ${portName}`));
@@ -127,7 +144,7 @@ const sendCommandToDevice = async (device, interfaceInfo, command) => {
   });
 };
 
-// --- Обработчики команд ---
+// --- Обработчики команд (остаются без изменений) ---
 
 const turnOnHandler = async (device, parameters, interfaceInfo) => {
   logger.info(`[IRRIGATION_RS485] Включение системы полива ID=${device.id}`);

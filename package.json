@@ -10,7 +10,6 @@
     "worker": "node src/worker.js",
     "create-keys": "node scripts/createApiKeys.js",
     "clear-db": "node scripts/clearDatabase.js",
-    "dev": "concurrently \"npm run start\" \"npm run worker\"",
     "test": "cross-env NODE_ENV=test TESTING=true concurrently --kill-others --raw --success command-mocha \"npm:start\" \"npm:run-mocha\"",
     "run-mocha": "wait-on -t 15000 http://localhost:3000/api-docs && mocha --timeout 20000 --exit \"test/**/*.test.js\"",
     "test_selected": "cross-env NODE_ENV=test TESTING=true concurrently --kill-others --raw --success command-mocha \"npm:start\" \"npm:run-mocha_selected\"",

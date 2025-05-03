@@ -18,16 +18,16 @@ const ApiKey = sequelize.define('ApiKey', {
     allowNull: false,
     defaultValue: 'read_only',
   },
-  // Новое поле для включения/отключения ключа
   is_enabled: {
     type: DataTypes.BOOLEAN,
     allowNull: false,
-    defaultValue: true, // По умолчанию ключ включен
+    defaultValue: true,
     comment: 'Флаг активности ключа (true - включен, false - отключен)'
   },
+  // createdAt и updatedAt будут добавлены автоматически Sequelize
 }, {
   tableName: 'api_keys',
-  timestamps: false, // Отключаем автоматические timestamp'ы createdAt/updatedAt
+  timestamps: true, // <-- Изменено с false на true
 });
 
 module.exports = ApiKey;

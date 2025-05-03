@@ -1,4 +1,4 @@
-// test/_storage.test.js
+// test/storage.test.js
 require('dotenv').config();
 const axios = require('axios');
 const chai = require('chai');

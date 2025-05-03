@@ -4,7 +4,7 @@ const { SerialPort } = require('serialport');
 const { ReadlineParser } = require('@serialport/parser-readline');
 const logger = require('../../utils/logger');
 
-// --- Вспомогательная функция для взаимодействия с портом ---
+// --- Вспомогательная функция для взаимодействия с портом (обновленная) ---
 const communicateWithArduino = (portName, baudRate, timeoutDuration = 10000) => {
     return new Promise((resolve, reject) => {
         logger.info(`[ARDUINO_DHT] Попытка связи с портом ${portName} со скоростью ${baudRate} бод.`);
@@ -12,12 +12,29 @@ const communicateWithArduino = (portName, baudRate, timeoutDuration = 10000) => 
         const parser = port.pipe(new ReadlineParser({ delimiter: '\r\n' }));
         let responseReceived = false;
         let connectionEstablished = false;
+        let isPortOpen = false; // Флаг для отслеживания, был ли порт открыт
+
+        // Функция для безопасного закрытия порта
+        const closePortIfNeeded = (context) => {
+            if (isPortOpen && port.isOpen) {
+                port.close((closeErr) => {
+                    if (closeErr) {
+                        logger.warn(`[ARDUINO_DHT] Ошибка при закрытии порта (${context}): ${closeErr.message}`);
+                    } else {
+                        logger.debug(`[ARDUINO_DHT] Порт закрыт (${context}).`);
+                    }
+                    isPortOpen = false; // Сбрасываем флаг после попытки закрытия
+                });
+            } else if (isPortOpen && !port.isOpen) {
+                // Если флаг установлен, но порт уже закрыт (например, из-за ошибки), просто сбрасываем флаг
+                isPortOpen = false;
+            }
+        };
 
         const timeout = setTimeout(() => {
             if (!responseReceived) {
-                port.close((closeErr) => {
-                    if (closeErr) logger.warn(`[ARDUINO_DHT] Ошибка при закрытии порта по таймауту: ${closeErr.message}`);
-                });
+                logger.warn(`[ARDUINO_DHT] Таймаут ожидания ответа от Arduino (${portName}).`);
+                closePortIfNeeded('timeout');
                 reject(new Error(`Таймаут ожидания ответа от Arduino (${portName})`));
             }
         }, timeoutDuration);
@@ -25,6 +42,8 @@ const communicateWithArduino = (portName, baudRate, timeoutDuration = 10000) => 
         port.on('error', (err) => {
             clearTimeout(timeout);
             logger.error(`[ARDUINO_DHT] Ошибка порта ${portName}: ${err.message}`);
+            isPortOpen = false; // Сбрасываем флаг, т.к. произошла ошибка с портом
+            // Не вызываем closePortIfNeeded, так как порт сам перешел в состояние ошибки/закрытия
             reject(err);
         });
 
@@ -32,18 +51,18 @@ const communicateWithArduino = (portName, baudRate, timeoutDuration = 10000) => 
             if (err) {
                 clearTimeout(timeout);
                 logger.error(`[ARDUINO_DHT] Не удалось открыть порт ${portName}: ${err.message}`);
+                // Порт не открылся, isPortOpen остается false
                 return reject(err);
             }
+            isPortOpen = true; // Устанавливаем флаг после успешного открытия
             connectionEstablished = true;
             logger.info(`[ARDUINO_DHT] Порт ${portName} открыт успешно.`);
 
-            parser.once('data', (data) => { // Используем once для получения только первого ответа
+            parser.once('data', (data) => {
                 responseReceived = true;
                 clearTimeout(timeout);
                 logger.info(`[ARDUINO_DHT] Получены данные: ${data}`);
-                port.close((closeErr) => {
-                    if (closeErr) logger.warn(`[ARDUINO_DHT] Ошибка при закрытии порта после получения данных: ${closeErr.message}`);
-                });
+                closePortIfNeeded('data received'); // Закрываем порт после получения данных
 
                 try {
                     const sensorData = JSON.parse(data);
@@ -54,8 +73,13 @@ const communicateWithArduino = (portName, baudRate, timeoutDuration = 10000) => 
                 }
             });
 
-            // Даем Arduino время на инициализацию (важно!)
+            // Даем Arduino время на инициализацию
             setTimeout(() => {
+                 if (!port.isOpen) { // Проверяем, не закрылся ли порт из-за ошибки
+                     logger.warn(`[ARDUINO_DHT] Порт ${portName} закрылся перед отправкой команды.`);
+                     clearTimeout(timeout);
+                     return reject(new Error(`Порт ${portName} закрылся перед отправкой команды`));
+                 }
                 port.flush((flushErr) => {
                     if (flushErr) {
                          logger.warn(`[ARDUINO_DHT] Ошибка при очистке буфера: ${flushErr.message}`);
@@ -65,7 +89,7 @@ const communicateWithArduino = (portName, baudRate, timeoutDuration = 10000) => 
                         if (writeErr) {
                             clearTimeout(timeout);
                             logger.error(`[ARDUINO_DHT] Ошибка отправки команды: ${writeErr.message}`);
-                            port.close();
+                            closePortIfNeeded('write error');
                             return reject(writeErr);
                         }
                         port.drain((drainErr) => {
@@ -79,7 +103,7 @@ const communicateWithArduino = (portName, baudRate, timeoutDuration = 10000) => 
 
         // Дополнительная проверка, если порт не открылся
         setTimeout(() => {
-            if (!connectionEstablished) {
+            if (!connectionEstablished && !isPortOpen) {
                 clearTimeout(timeout);
                 logger.error(`[ARDUINO_DHT] Не удалось установить соединение с портом ${portName} за 5 секунд.`);
                 reject(new Error(`Не удалось открыть порт ${portName}`));
@@ -89,7 +113,7 @@ const communicateWithArduino = (portName, baudRate, timeoutDuration = 10000) => 
 };
 
 
-// --- Обработчики команд ---
+// --- Обработчики команд (остаются без изменений) ---
 
 const getDataHandler = async (device, parameters, interfaceInfo) => {
   if (interfaceInfo.type !== 'COM' && interfaceInfo.type !== 'USB') {

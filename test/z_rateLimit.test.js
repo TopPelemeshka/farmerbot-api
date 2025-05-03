@@ -1,4 +1,4 @@
-// test/rateLimit.test_selected.js
+// test/z_rateLimit.test.js
 require('dotenv').config();
 const axios = require('axios');
 const chai = require('chai');

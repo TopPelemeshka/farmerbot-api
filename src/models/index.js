@@ -9,6 +9,7 @@ const RequestLog = require('./requestLog');
 const ApiKey = require('./apiKey');
 const Photo = require('./photo');
 const Scenario = require('./scenario');
+const Notification = require('./notification');
 
 // Определение ассоциаций
 Device.hasMany(Command, { foreignKey: 'device_id', as: 'commands' });
@@ -33,4 +34,4 @@ Photo.belongsTo(Command, { foreignKey: 'command_id', targetKey: 'command_id', as
 // Добавляем ассоциации для Scenario (пока не нужны, но можно добавить позже при необходимости)
 // Например, если нужно связать сценарий с устройствами, которые он использует.
 
-module.exports = { Device, Command, Schedule, OperationHistory, SensorData, RequestLog, ApiKey, Photo, Scenario, };
+module.exports = { Device, Command, Schedule, OperationHistory, SensorData, RequestLog, ApiKey, Photo, Scenario, Notification,};
