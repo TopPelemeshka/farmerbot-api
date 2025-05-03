@@ -21,6 +21,7 @@ const errorHandler = require('./middlewares/errorHandler'); // Импорт об
 const logger = require('./utils/logger'); // Импорт логгера
 const storageRoutes = require('./routes/storage');
 const scenarioRoutes = require('./routes/scenarios');
+const logRoutes = require('./routes/logs');
 require('dotenv').config();
 
 const app = express();
@@ -113,6 +114,7 @@ app.use('/api/statistics', statisticsRoutes);
 app.use('/api/photos', photosRoutes);
 app.use('/api/storage', storageRoutes);
 app.use('/api/scenarios', scenarioRoutes);
+app.use('/api/logs', logRoutes);
 
 // Централизованный обработчик ошибок (должен быть подключён после всех маршрутов)
 app.use(errorHandler);

@@ -3185,6 +3185,109 @@ paths:
         '403':
           description: Недостаточно прав
 
+  /api/logs:
+    get:
+      summary: Получить записи серверных логов
+      description: |
+        Возвращает список записей логов сервера из файла `combined-YYYY-MM-DD.log`.
+        Позволяет фильтровать логи по дате и уровню, поддерживает пагинацию.
+
+        **Доступно только для роли `admin`.**
+      security:
+        - ApiKeyAuth: []
+      tags:
+        - Логи
+      parameters:
+        - in: query
+          name: date
+          schema:
+            type: string
+            format: date
+            example: "2025-05-04"
+          required: false
+          description: Дата логов в формате YYYY-MM-DD. Если не указана, используется текущая дата.
+        - in: query
+          name: level
+          schema:
+            type: string
+            enum: [error, warn, info, debug, verbose, silly] # Допустимые уровни (можно добавить другие)
+            example: "error"
+          required: false
+          description: Фильтр по уровню лога (регистронезависимый). Если не указан, возвращаются все уровни.
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+          required: false
+          description: Номер страницы для пагинации.
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+          required: false
+          description: Количество записей логов на странице.
+      responses:
+        '200':
+          description: Список записей логов успешно получен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogResponse'
+              example:
+                total: 125
+                page: 1
+                limit: 50
+                totalPages: 3
+                logFilePath: "/path/to/farmerbot-api/logs/combined-2025-05-04.log"
+                logs:
+                  - timestamp: "2025-05-04 10:30:15"
+                    level: "info"
+                    message: "Сервер запущен на порту 3000"
+                  - timestamp: "2025-05-04 10:31:02"
+                    level: "warn"
+                    message: "Мало свободного места на диске: 850.12 МБ"
+                  - timestamp: "2025-05-04 10:35:48"
+                    level: "error"
+                    message: "Ошибка при подключении к устройству XYZ: Таймаут"
+        '400':
+          description: Ошибка валидации параметров запроса
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        msg:
+                          type: string
+                        param:
+                          type: string
+              example:
+                errors:
+                  - msg: "limit должен быть числом от 1 до 200."
+                    param: "limit"
+                    location: "query"
+        '401':
+          description: Недействительный или отсутствующий API-ключ
+        '403':
+          description: Недостаточно прав для данного действия (требуется роль admin)
+        '404':
+          description: Файл логов для указанной даты не найден
+          content:
+            application/json:
+              example:
+                message: "Файл логов для даты 2025-01-01 не найден."
+        '500':
+          description: Внутренняя ошибка сервера при чтении или обработке логов
+          
 components:
   securitySchemes:
     ApiKeyAuth:
@@ -4282,6 +4385,58 @@ components:
           minimum: 1
           description: "Длительность задержки в секундах"
 
+    LogEntry:
+      type: object
+      properties:
+        timestamp:
+          type: string
+          format: date-time # Примерное соответствие, т.к. нет секунд в format: date-time
+          example: "2025-05-04 10:30:15"
+          description: Временная метка записи лога
+        level:
+          type: string
+          example: "info"
+          description: Уровень лога (error, warn, info, debug, и т.д.)
+        message:
+          type: string
+          example: "Сервер запущен на порту 3000"
+          description: Сообщение лога
+      required:
+        - timestamp
+        - level
+        - message
+
+    LogResponse:
+      type: object
+      properties:
+        total:
+          type: integer
+          description: Общее количество отфильтрованных записей логов
+        page:
+          type: integer
+          description: Текущий номер страницы
+        limit:
+          type: integer
+          description: Количество записей на странице
+        totalPages:
+          type: integer
+          description: Общее количество страниц
+        logFilePath:
+          type: string
+          description: Полный путь к файлу лога на сервере
+        logs:
+          type: array
+          items:
+            $ref: '#/components/schemas/LogEntry'
+          description: Массив записей логов для текущей страницы
+      required:
+        - total
+        - page
+        - limit
+        - totalPages
+        - logFilePath
+        - logs
+
 tags:
   - name: Устройства
     description: Управление устройствами (добавление, удаление, активация/деактивация, получение информации)
@@ -4305,3 +4460,5 @@ tags:
     description: Проверка прав доступа и аутентификации
   - name: Сценарии
     description: Управление сценариями автоматизации
+  - name: Логи
+    description: Просмотр серверных логов
