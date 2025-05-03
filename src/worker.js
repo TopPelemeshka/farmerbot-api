@@ -12,11 +12,8 @@ const startWorker = async () => {
         logger.info('[worker] Запрос на подключение к базе данных.');
         await connectDB();
 
-        logger.info('[worker] Запрос на синхронизацию схемы базы данных.');
-        // Используем { alter: true } для добавления новой таблицы без удаления существующих
-        await sequelize.sync({ alter: true });
-        logger.info('[worker] Синхронизация схемы БД завершена.');
-
+        // Синхронизация схемы БД выполняется только в app.js
+        // logger.info('[worker] Синхронизация схемы БД пропущена (выполняется в app.js).');
 
         logger.info('[worker] Запрос на подключение к RabbitMQ.');
         await connectRabbitMQ();

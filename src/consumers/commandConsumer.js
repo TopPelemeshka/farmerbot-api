@@ -15,7 +15,8 @@ const os = require('os');
 const fetch = require('node-fetch');
 const { pipeline } = require('stream/promises');
 const { loadModuleHandlers } = require('../utils/loadModules'); // Импортируем новую утилиту
-const { v4: uuidv4 } = require('uuid'); 
+const { v4: uuidv4 } = require('uuid');
+const maskData = require('../utils/maskData'); // Импортируем утилиту маскирования
 
 const QUEUE_NAME = 'commands_queue';
 const deviceCommandsMap = new Map();
@@ -25,7 +26,7 @@ const PREFETCH_COUNT = 10; // Можно оставить 10 или вернут
 const deviceTypeToOperationTypeMap = {
   sensor: 'sensor',
   camera: 'camera',
-  lamp: 'lamps', // <--- Вот здесь исправление
+  lamp: 'lamps',
   irrigation: 'irrigation',
   ventilation: 'ventilation',
   manipulator: 'manipulator',
@@ -36,6 +37,7 @@ const deviceTypeToOperationTypeMap = {
 /**
  * Сохраняет результат выполнения команды в OperationHistory.
  * Обрабатывает специфичные типы данных, такие как SensorData и Photo.
+ * Маскирует чувствительные данные перед сохранением.
  * @param {Object | null} device - Объект устройства Sequelize или null, если устройство не найдено.
  * @param {Object} command - Объект команды из очереди.
  * @param {Object} result - Результат выполнения команды из модуля.
@@ -47,9 +49,13 @@ async function saveOperationResult(device, command, result, success) {
     const deviceType = device ? device.type : command.type || 'unknown';
     const operationType = deviceTypeToOperationTypeMap[deviceType] || 'other'; // Используем 'other' по умолчанию
 
-    try {
-        let statusData = result; // По умолчанию сохраняем весь результат
+    // --- МАСКИРОВАНИЕ ПЕРЕД СОХРАНЕНИЕМ И ЛОГИРОВАНИЕМ ---
+    const maskedParameters = maskData(command.parameters || {});
+    let statusDataToSave = result; // Данные, которые пойдут в БД (будут замаскированы ниже)
+    const maskedResultForLog = maskData(result); // Замаскированный результат для логов
+    // ---
 
+    try {
         // ---- Дополнительная логика обработки результата (если нужна) ----
         if (success && device) { // Обработка фото/сенсоров только если device существует и команда успешна
             if (device.type === 'sensor' && command.command_type === 'getData') {
@@ -58,7 +64,7 @@ async function saveOperationResult(device, command, result, success) {
                     const sensorDataValues = { device_id: device.id, timestamp: new Date() };
                     // Список известных полей в модели SensorData (кроме id, device_id, timestamp)
                     const allowedSensorKeys = ['temperature', 'humidity', 'co2', 'light_intensity', 'soil_moisture', 'soil_ph', 'pressure', 'oxygen', 'uv_index'];
-                    for (const key in result) {
+                    for (const key in result) { // Используем оригинальный result для получения значений
                         // Проверяем, что ключ есть в списке и значение не undefined/null
                         if (allowedSensorKeys.includes(key) && result[key] !== undefined && result[key] !== null) {
                             sensorDataValues[key] = result[key];
@@ -75,7 +81,7 @@ async function saveOperationResult(device, command, result, success) {
                     logger.error(`[SAVE_HISTORY] Ошибка при сохранении данных сенсора ${device.id} (${command.command_id}) в SensorData: ${dbError.message}`);
                     // Не прерываем основной процесс сохранения истории
                 }
-                statusData = result; // Сохраняем исходный результат в историю
+                statusDataToSave = result; // Сохраняем исходный результат в историю (будет замаскирован позже)
 
             } else if (device.type === 'camera' && command.command_type === 'getPhoto' && result?.path) {
                 // Обрабатываем результат фото
@@ -85,18 +91,21 @@ async function saveOperationResult(device, command, result, success) {
                        throw new Error(`Временный файл фото не найден: ${tempFilePath}`);
                     }
 
+                    // Передаем НЕ замаскированные метаданные в photoProcessor, если они нужны там
+                    const metadataToProcess = {
+                         device_name: device.name,
+                         device_location: device.location,
+                         interface_type: device.interface_type,
+                         ...(result.metadata || {})
+                     };
+
                     const processedPhoto = await photoProcessor.processPhoto(
-                        result.path, // Путь к временному файлу фото
+                        tempFilePath,
                         device.id,
-                        { // Передаем метаданные
-                            device_name: device.name,
-                            device_location: device.location,
-                            interface_type: device.interface_type,
-                            ...(result.metadata || {}) // Дополнительные метаданные от модуля
-                        }
+                        metadataToProcess
                     );
 
-                    // Удаляем временный файл, если он отличается от сохраненного и существует
+                    // Удаляем временный файл
                     if (fs.existsSync(tempFilePath)) {
                       try {
                           fs.unlinkSync(tempFilePath);
@@ -108,9 +117,9 @@ async function saveOperationResult(device, command, result, success) {
 
                     // Сохраняем информацию о фото в БД
                     const photoRecord = await Photo.create({
-                        id: uuidv4(), // Генерируем новый UUID для записи фото
+                        id: uuidv4(),
                         device_id: device.id,
-                        command_id: command.command_id, // Связываем с командой
+                        command_id: command.command_id,
                         filename: processedPhoto.filename,
                         path: processedPhoto.path,
                         thumbnail_path: processedPhoto.thumbnail_path,
@@ -118,17 +127,17 @@ async function saveOperationResult(device, command, result, success) {
                         size: processedPhoto.size,
                         resolution: processedPhoto.resolution,
                         format: processedPhoto.format,
-                        metadata: processedPhoto.metadata,
+                        metadata: processedPhoto.metadata, // Metadata уже может содержать нечувствительные данные
                         timestamp: processedPhoto.timestamp || new Date()
                     });
 
-                    // Для истории сохраняем ID созданной фотографии
-                    statusData = { photo_id: photoRecord.id, filename: photoRecord.filename };
+                    // Для истории сохраняем ID созданной фотографии (нечувствительные данные)
+                    statusDataToSave = { photo_id: photoRecord.id, filename: photoRecord.filename };
                     logger.info(`[SAVE_HISTORY] Фото для команды ${command.command_id} обработано и сохранено (ID: ${photoRecord.id}).`);
                 } catch (photoError) {
                     logger.error(`[SAVE_HISTORY] Ошибка обработки фото для команды ${command.command_id}: ${photoError.message}`);
                     // Записываем ошибку обработки фото в историю
-                    statusData = { error: `Ошибка обработки фото: ${photoError.message}` };
+                    statusDataToSave = { error: `Ошибка обработки фото: ${photoError.message}` };
                     success = false; // Отмечаем операцию как неуспешную
                      // Попытка удалить временный файл, если он остался
                      if (result?.path && fs.existsSync(result.path)) {
@@ -141,19 +150,24 @@ async function saveOperationResult(device, command, result, success) {
         }
          // ---- Конец дополнительной логики ----
 
+        // --- МАСКИРОВАНИЕ ПЕРЕД СОХРАНЕНИЕМ В ИСТОРИЮ ---
+        const maskedStatusDataToSave = maskData(statusDataToSave);
+        // ---
+
         const historyData = {
-            id: uuidv4(), // Генерируем UUID для записи истории
+            id: uuidv4(),
             device_id: deviceId,
             operation_type: operationType,
-            parameters: command.parameters,
-            status_data: statusData, // Сохраняем результат (или ошибку)
+            parameters: maskedParameters, // Сохраняем замаскированные параметры
+            status_data: maskedStatusDataToSave, // Сохраняем замаскированный результат
             success: success,
             command_id: command.command_id,
-            timestamp: new Date() // Явно указываем время сохранения истории
+            timestamp: new Date()
         };
 
+        // Логируем перед сохранением (с замаскированными данными)
         logger.info(`[SAVE_HISTORY] Попытка сохранения для command_id: ${command.command_id}, device_id: ${deviceId}, success: ${success}`);
-        logger.debug(`[SAVE_HISTORY] Данные для сохранения: ${JSON.stringify(historyData)}`);
+        logger.debug(`[SAVE_HISTORY] Данные для сохранения (замаскированные): ${JSON.stringify(historyData)}`);
 
         await OperationHistory.create(historyData);
 
@@ -161,17 +175,16 @@ async function saveOperationResult(device, command, result, success) {
 
     } catch (historyError) {
         logger.error(`[SAVE_HISTORY] Ошибка при сохранении истории для command_id: ${command?.command_id}, device_id: ${deviceId}: ${historyError.message}`);
-        // Логируем данные, которые не удалось сохранить
-        logger.error(`[SAVE_HISTORY] Данные: ${JSON.stringify({
+        // Логируем данные, которые не удалось сохранить (УЖЕ ЗАМАСКИРОВАННЫЕ ВЕРСИИ)
+        logger.error(`[SAVE_HISTORY] Данные (замаскированные): ${JSON.stringify({
             device_id: deviceId,
             operation_type: operationType,
-            parameters: command?.parameters,
-            status_data: result,
+            parameters: maskedParameters,
+            status_data: maskData(result), // Маскируем еще раз на всякий случай
             success: success,
             command_id: command?.command_id
            })}`);
-        // Важно: Не пробрасываем ошибку сохранения истории дальше,
-        // чтобы не прервать выполнение цепочки промисов для устройства.
+        // Важно: Не пробрасываем ошибку сохранения истории дальше
     }
 }
 
@@ -193,7 +206,11 @@ const startCommandConsumer = async () => {
         try {
           command = JSON.parse(msg.content.toString());
           deviceId = command.device_id;
-          logger.info(`Получена команда: ${JSON.stringify(command)} (ID: ${command.command_id})`);
+
+          // --- МАСКИРУЕМ ПАРАМЕТРЫ ПЕРЕД ЛОГИРОВАНИЕМ ---
+          const maskedParamsForLog = maskData(command.parameters || {});
+          logger.info(`Получена команда: ID=${command.command_id}, DeviceID=${deviceId}, Type=${command.command_type}, Params(masked): ${JSON.stringify(maskedParamsForLog)}`);
+          // ---
 
           if (!deviceId) {
             logger.error(`Ошибка: команда ${command.command_id} не содержит device_id`);
@@ -249,7 +266,10 @@ const startCommandConsumer = async () => {
               result = await commandDefinition.handler(device, command.parameters || {}, interfaceInfo);
               success = true; // Успех, если нет исключений
 
-              logger.info(`Команда "${command.command_type}" (ID: ${command.command_id}) выполнена для устройства ID=${device.id}. Результат: ${JSON.stringify(result)}`);
+              // --- ЛОГИРУЕМ ЗАМАСКИРОВАННЫЙ РЕЗУЛЬТАТ ---
+              const maskedResultForLog = maskData(result);
+              logger.info(`Команда "${command.command_type}" (ID: ${command.command_id}) выполнена для устройства ID=${device.id}. Результат(masked): ${JSON.stringify(maskedResultForLog)}`);
+              // ---
 
               // Обновляем статус Command
               await Command.update(
@@ -261,7 +281,7 @@ const startCommandConsumer = async () => {
               // Обработка ошибок выполнения команды
               logger.error(`Ошибка при выполнении команды ${command.command_id} для устройства ${deviceId}: ${error.message}`);
               success = false;
-              result = { error: error.message };
+              result = { error: error.message }; // Сохраняем ТОЛЬКО сообщение об ошибке
               // Обновляем статус Command на failed, если команда существует
               if (command.command_id) {
                    try {
@@ -275,7 +295,7 @@ const startCommandConsumer = async () => {
               }
             } finally {
               // Гарантированно сохраняем результат в историю
-              // Передаем device (может быть null) и command
+              // saveOperationResult сама маскирует данные перед сохранением в БД
               await saveOperationResult(
                   device,
                   command,
@@ -306,6 +326,10 @@ const startCommandConsumer = async () => {
           channel.ack(msg); // Подтверждаем сообщение сразу после постановки в очередь обработки
         } catch (error) { // Обработка ошибок парсинга JSON или начальных проверок
           logger.error(`Критическая ошибка при обработке сообщения (command_id: ${command?.command_id}): ${error.message}`);
+           // Логируем исходное сообщение, если оно есть, чтобы не потерять данные
+          if (msg?.content) {
+              logger.error(`Содержимое сообщения, вызвавшего ошибку: ${msg.content.toString()}`);
+          }
           if (msg) channel.ack(msg); // Подтверждаем сообщение, чтобы не блокировать очередь
         }
       }

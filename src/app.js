@@ -5,6 +5,9 @@ const morgan = require('morgan');
 const swaggerUi = require('swagger-ui-express');
 const YAML = require('yamljs');
 const path = require('path');
+const rateLimit = require('express-rate-limit'); // Импорт rate-limit
+const helmet = require('helmet'); // Импорт helmet
+const cors = require('cors'); // Импорт cors
 const { connectDB, sequelize } = require('./config/db');
 const models = require('./models'); // Импорт моделей и определение ассоциаций
 const { connectRabbitMQ } = require('./config/rabbitmq');
@@ -22,7 +25,35 @@ require('dotenv').config();
 
 const app = express();
 
-// Загрузка Swagger документации (если используется)
+// Применение Helmet для установки базовых заголовков безопасности
+// Должно быть одним из первых middleware
+app.use(helmet());
+logger.info('Helmet middleware initialized.');
+
+// Настройка CORS
+const corsAllowedOriginsEnv = process.env.CORS_ALLOWED_ORIGINS;
+let allowedOrigins = false; // По умолчанию CORS отключен
+
+if (corsAllowedOriginsEnv) {
+  allowedOrigins = corsAllowedOriginsEnv.split(',').map(origin => origin.trim()).filter(origin => origin); // Убираем пустые строки
+  if (allowedOrigins.length > 0) {
+    const corsOptions = {
+      origin: allowedOrigins,
+      methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
+      allowedHeaders: ['Content-Type', 'x-api-key'], // Указываем разрешенные заголовки
+    };
+    app.use(cors(corsOptions));
+    logger.info(`CORS middleware initialized. Allowed Origins: ${allowedOrigins.join(', ')}`);
+  } else {
+    logger.warn('CORS_ALLOWED_ORIGINS указана, но не содержит валидных адресов. CORS будет отключен.');
+    allowedOrigins = false; // Сбрасываем, если после trim не осталось валидных адресов
+  }
+} else {
+  logger.warn('CORS_ALLOWED_ORIGINS не установлена в .env. CORS-запросы будут блокироваться браузером.');
+}
+
+
+// Загрузка Swagger документации
 const swaggerDocument = YAML.load(path.join(__dirname, '..', 'swagger.yaml'));
 logger.info('Swagger документ загружен.');
 
@@ -36,7 +67,29 @@ app.use(express.json());
 const requestLogger = require('./middlewares/requestLogger');
 app.use(requestLogger);
 
-// Маршруты документации Swagger (если используется)
+// Настройка Rate Limiter для API маршрутов
+const apiLimiter = rateLimit({
+	windowMs: 10 * 60 * 1000, // 10 минут
+	max: 500, // Максимум 500 запросов с одного IP за 10 минут
+	standardHeaders: true, // Включает заголовки `RateLimit-*`
+	legacyHeaders: false, // Отключает старые заголовки `X-RateLimit-*`
+    message: 'Слишком много запросов, попробуйте позже.', // Сообщение при превышении лимита
+    // Группируем запросы по IP-адресу, так как лимитер применяется до аутентификации
+    keyGenerator: (req, res) => {
+        return req.ip; // Используем IP адрес клиента
+    },
+    handler: (req, res, next, options) => {
+        logger.warn(`Rate limit exceeded for IP: ${req.ip}. URL: ${req.url}`);
+        res.status(options.statusCode).send(options.message);
+    }
+});
+
+// Применяем Rate Limiter ко всем /api маршрутам ПЕРЕД аутентификацией
+app.use('/api', apiLimiter);
+logger.info('Rate limiting middleware applied to /api routes.');
+
+
+// Маршруты документации Swagger
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument));
 
 // Главная страница
@@ -44,14 +97,17 @@ app.get('/', (req, res) => {
   res.send('FarmerBot API работает! Посетите /api-docs для документации.');
 });
 
-// Middleware для обслуживания статических файлов
+// Middleware для обслуживания статических файлов (например, для загруженных фото)
 app.use('/uploads', express.static(path.join(__dirname, '..', 'uploads')));
 
-// Middleware для аутентификации API-ключа
-// Аутентификация через базу данных
+
+// Middleware для аутентификации API-ключа (ПРИМЕНЯЕТСЯ ПОСЛЕ Rate Limiter)
+// Этот middleware добавляет req.apiKey, который используется authorize middleware
 app.use(authenticate);
-app.use('/api', keysRoutes);
-app.use('/api', authRoutes);
+
+// Маршруты API
+app.use('/api', keysRoutes); // Маршруты для управления ключами
+app.use('/api', authRoutes); // Маршрут для получения информации о текущем ключе
 app.use('/api/devices', deviceRoutes);
 app.use('/api/statistics', statisticsRoutes);
 app.use('/api/photos', photosRoutes);
@@ -71,7 +127,7 @@ const startServer = async () => {
     await connectRabbitMQ();
 
     logger.info('[app] Запрос на синхронизацию схемы базы данных.');
-    await sequelize.sync({ alter: true });
+    await sequelize.sync({ alter: true }); // Используем alter: true для добавления новых полей без удаления таблиц
     logger.info('[app] Синхронизация схемы БД завершена.');
 
     const PORT = process.env.PORT || 3000;

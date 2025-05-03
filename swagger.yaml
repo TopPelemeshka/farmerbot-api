@@ -12,11 +12,18 @@ info:
     ## Авторизация и права доступа
     Все запросы требуют заголовок `x-api-key` с действительным API-ключом. Роли доступа:
 
-    - **admin**: Полный доступ ко всему API, включая управление API-ключами
-    - **management**: Создание и редактирование устройств, отправка команд, но без доступа к управлению API-ключами
-    - **read_only**: Только чтение данных (только GET-запросы)
+    - **admin**: Полный доступ ко всему API, включая управление API-ключами.
+    - **management**: Создание и редактирование устройств, отправка команд, но без доступа к управлению API-ключами.
+    - **read_only**: Только чтение данных (только GET-запросы).
 
     Если роль ключа не подходит для запрашиваемого действия, будет возвращен ответ `403 Forbidden`.
+    **Ключ также должен быть активен (`is_enabled=true`).** Если используется отключенный ключ, будет возвращен ответ `403 Forbidden` с сообщением "API-ключ отключен.".
+
+    ## Безопасность
+    - **API-Ключи:** Используйте **сложные, случайно сгенерированные API-ключи** (длиной не менее 32 символов). **Не используйте простые слова или примеры типа 'cucumber'**. Пример генерации: `openssl rand -base64 32`.
+    - **Rate Limiting:** Применяется ограничение частоты запросов (по умолчанию 100 запросов за 15 минут с одного IP). При превышении лимита будет возвращен ответ `429 Too Many Requests`.
+    - **Security Headers:** Используется библиотека Helmet для установки стандартных заголовков безопасности (X-Frame-Options, Strict-Transport-Security и др.).
+    - **CORS:** Настройка Cross-Origin Resource Sharing (CORS) осуществляется через переменную окружения `CORS_ALLOWED_ORIGINS`. Если она не задана, CORS-запросы с других origins будут блокироваться браузером.
 
     ## Основные группы маршрутов
 
@@ -2799,6 +2806,110 @@ paths:
               example:
                 message: "Недостаточно прав для данного действия."
 
+  /api/keys/{key}/enable:
+    patch:
+      summary: Включить API-ключ
+      description: |
+        Активирует указанный API-ключ, разрешая его использование для доступа к API.
+        Доступно только для роли `admin`.
+      security:
+        - ApiKeyAuth: []
+      tags:
+        - Управление ключами
+      parameters:
+        - in: path
+          name: key
+          schema:
+            type: string
+          required: true
+          description: Значение ключа, который нужно включить
+      responses:
+        '200':
+          description: Ключ успешно включен
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Ключ включен.
+                  apiKey:
+                    $ref: '#/components/schemas/ApiKey'
+              example:
+                message: "Ключ включен."
+                apiKey:
+                  key: "sunflower"
+                  description: "Ключ с правами управления"
+                  role: "management"
+                  is_enabled: true
+        '404':
+          description: Ключ не найден
+          content:
+            application/json:
+              example:
+                message: "Ключ не найден."
+        '401':
+          description: Недействительный или отсутствующий API-ключ (для выполнения операции)
+        '403':
+          description: Недостаточно прав для данного действия
+          content:
+            application/json:
+              example:
+                message: "Недостаточно прав для данного действия."
+
+  /api/keys/{key}/disable:
+    patch:
+      summary: Отключить API-ключ
+      description: |
+        Деактивирует указанный API-ключ, запрещая его использование для доступа к API.
+        Доступно только для роли `admin`.
+      security:
+        - ApiKeyAuth: []
+      tags:
+        - Управление ключами
+      parameters:
+        - in: path
+          name: key
+          schema:
+            type: string
+          required: true
+          description: Значение ключа, который нужно отключить
+      responses:
+        '200':
+          description: Ключ успешно отключен
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Ключ отключен.
+                  apiKey:
+                    $ref: '#/components/schemas/ApiKey'
+              example:
+                message: "Ключ отключен."
+                apiKey:
+                  key: "sunflower"
+                  description: "Ключ с правами управления"
+                  role: "management"
+                  is_enabled: false
+        '404':
+          description: Ключ не найден
+          content:
+            application/json:
+              example:
+                message: "Ключ не найден."
+        '401':
+          description: Недействительный или отсутствующий API-ключ (для выполнения операции)
+        '403':
+          description: Недостаточно прав для данного действия
+          content:
+            application/json:
+              example:
+                message: "Недостаточно прав для данного действия."
+
   /api/scenarios:
     get:
       summary: Получить список всех сценариев
@@ -3753,12 +3864,16 @@ components:
           type: string
           enum: [read_only, management, admin]
           description: Роль ключа, определяющая уровень доступа
+        is_enabled:          # <-- Новое поле
+          type: boolean
+          description: Статус ключа (true - включен, false - отключен)
       example:
         key: "cucumber"
         description: "Ключ администратора"
         role: "admin"
+        is_enabled: true     # <-- Пример нового поля
 
-    NewApiKey:
+    NewApiKey: # Добавим is_enabled и сюда для создания
       type: object
       required:
         - key
@@ -3774,10 +3889,15 @@ components:
           type: string
           enum: [read_only, management, admin]
           description: Роль ключа, определяющая уровень доступа
+        is_enabled:          # <-- Новое поле (опционально)
+          type: boolean
+          description: Статус ключа при создании (true - включен, false - отключен). По умолчанию true.
+          default: true
       example:
         key: "new_api_key"
         description: "Ключ для мобильного приложения"
         role: "management"
+        is_enabled: true     # <-- Пример нового поля
 
     ApiKeyCreateResponse:
       type: object
@@ -3786,13 +3906,30 @@ components:
           type: string
           description: Сообщение о результате операции
         apiKey:
-          $ref: '#/components/schemas/ApiKey'
+          $ref: '#/components/schemas/ApiKey' # Схема уже включает is_enabled
       example:
         message: "Ключ создан."
         apiKey:
           key: "new_api_key"
           description: "Ключ для мобильного приложения"
           role: "management"
+          is_enabled: true     # <-- Пример нового поля
+
+    ApiKeyUpdateResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          description: Сообщение о результате операции
+        apiKey:
+          $ref: '#/components/schemas/ApiKey' # Схема уже включает is_enabled
+      example:
+        message: "Роль ключа обновлена."
+        apiKey:
+          key: "pumpkin"
+          description: "Ключ с правами только на чтение"
+          role: "management"
+          is_enabled: true     # <-- Пример нового поля
 
     UpdateApiKeyRole:
       type: object
@@ -3805,21 +3942,6 @@ components:
           description: Новая роль для ключа
       example:
         role: "management"
-
-    ApiKeyUpdateResponse:
-      type: object
-      properties:
-        message:
-          type: string
-          description: Сообщение о результате операции
-        apiKey:
-          $ref: '#/components/schemas/ApiKey'
-      example:
-        message: "Роль ключа обновлена."
-        apiKey:
-          key: "pumpkin"
-          description: "Ключ с правами только на чтение"
-          role: "management"
 
     OperationHistory:
       type: object
