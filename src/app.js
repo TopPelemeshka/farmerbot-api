@@ -24,6 +24,8 @@ const scenarioRoutes = require('./routes/scenarios');
 const logRoutes = require('./routes/logs');
 const notificationRoutes = require('./routes/notifications');
 const settingsRoutes = require('./routes/settings');
+const userRoutes = require('./routes/users'); // Импорт роутов управления пользователями
+const authorize = require('./middlewares/authorize'); // Middleware для ролей API ключа
 const https = require('https'); // <--- ДОБАВИТЬ
 const fs = require('fs');
 require('dotenv').config();
@@ -105,14 +107,31 @@ app.get('/', (req, res) => {
 // Middleware для обслуживания статических файлов (например, для загруженных фото)
 app.use('/uploads', express.static(path.join(__dirname, '..', 'uploads')));
 
+// Маршруты аутентификации пользователя (логин, валидация JWT) - НЕ требуют API-ключа
+app.use('/api', authRoutes); // Подключаем authRoutes ДО middleware authenticate
 
-// Middleware для аутентификации API-ключа (ПРИМЕНЯЕТСЯ ПОСЛЕ Rate Limiter)
-// Этот middleware добавляет req.apiKey, который используется authorize middleware
-app.use(authenticate);
+// Middleware для аутентификации API-ключа (применяется ко ВСЕМ последующим /api/* маршрутам)
+app.use('/api', authenticate); // <--- ПРИМЕНЯЕМ ЗДЕСЬ
 
-// Маршруты API
+// Маршрут для получения информации о текущем API-ключе (ТРЕБУЕТ API-КЛЮЧА)
+app.get('/api/keyinfo', (req, res) => {
+  // Теперь req.apiKey гарантированно существует благодаря middleware authenticate
+  if (!req.apiKey) {
+       // Эта проверка избыточна, т.к. authenticate уже должен был отработать,
+       // но оставляем на всякий случай для ясности
+       logger.error("[/api/keyinfo] Ошибка: req.apiKey отсутствует после authenticate middleware!");
+       return res.status(500).json({ message: "Внутренняя ошибка сервера: аутентификация не удалась." });
+  }
+  const { key, role } = req.apiKey;
+  res.status(200).json({
+      valid: true, // Ключ валиден и активен, иначе authenticate бы не пропустил
+      key,
+      role,
+  });
+});
+
+// Маршруты API, ТРЕБУЮЩИЕ API-КЛЮЧА
 app.use('/api', keysRoutes); // Маршруты для управления ключами
-app.use('/api', authRoutes); // Маршрут для получения информации о текущем ключе
 app.use('/api/devices', deviceRoutes);
 app.use('/api/statistics', statisticsRoutes);
 app.use('/api/photos', photosRoutes);
@@ -121,6 +140,9 @@ app.use('/api/scenarios', scenarioRoutes);
 app.use('/api/logs', logRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api', settingsRoutes);
+
+// Маршруты API для управления пользователями (защищены admin API-ключом)
+app.use('/api/admin', authorize(['admin']), userRoutes); // Применяем authorize здесь
 
 // Централизованный обработчик ошибок (должен быть подключён после всех маршрутов)
 app.use(errorHandler);

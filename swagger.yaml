@@ -38,6 +38,14 @@ info:
         *   Система **уведомлений** для администратора о важных событиях (ошибки устройств/сценариев, проблемы с хранилищем, безопасность).
         *   Надежная система **API-ключей** с гибким разграничением прав доступа по **ролям**: `admin` (полный доступ), `management` (управление устройствами и автоматизацией), `read_only` (только чтение).
 
+    ## Аутентификация Пользователей (Логин/Пароль + JWT)
+
+    В дополнение к аутентификации по API-ключам, система теперь поддерживает аутентификацию пользователей по имени пользователя и паролю с использованием **JSON Web Tokens (JWT)**. Это предназначено в первую очередь для использования веб-интерфейсами или другими клиентскими приложениями, где требуется сессия пользователя.
+
+    *   Пользователи входят через эндпоинт `POST /api/auth/login`, получая JWT-токен.
+    *   Последующие запросы от имени пользователя (если это будет реализовано в будущем) должны включать этот токен в заголовок `Authorization: Bearer <token>`.
+    *   **Важно:** Управление пользователями (создание, редактирование, удаление) осуществляется **исключительно** через API с использованием **API-ключа с ролью `admin`** (маршруты `/api/admin/users`). Аутентификация по логину/паролю не дает прав на управление пользователями.
+
     ## Архитектура и используемые технологии:
 
     *   **RESTful API:** Стандартный подход для легкой интеграции с внешними приложениями (веб-интерфейсы, мобильные приложения).
@@ -5779,6 +5787,357 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
 
+  /api/auth/login:
+    post:
+      summary: Вход пользователя в систему
+      description: |
+        Аутентифицирует пользователя по имени пользователя и паролю.
+        В случае успеха возвращает JWT токен и базовую информацию о пользователе.
+        Этот эндпоинт **не требует** аутентификации по API-ключу или JWT.
+      tags:
+        - Аутентификация Пользователя
+      requestBody:
+        required: true
+        description: Учетные данные пользователя.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginCredentials'
+      responses:
+        '200':
+          description: Успешный вход
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          description: Некорректный запрос (отсутствует username или password)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                message: "Необходимо указать имя пользователя и пароль."
+        '401':
+          description: Ошибка аутентификации (неверный логин/пароль или пользователь неактивен)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                invalid_credentials:
+                  summary: Неверные данные
+                  value:
+                    message: "Неверное имя пользователя или пароль."
+                inactive_user:
+                  summary: Пользователь неактивен
+                  value:
+                    message: "Учетная запись пользователя неактивна."
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/auth/validate-token:
+    post:
+      summary: Проверка валидности JWT токена
+      description: |
+        Проверяет предоставленный JWT токен. Если токен валиден и не истек,
+        возвращает информацию о пользователе, закодированную в токене.
+        Токен должен передаваться в заголовке `Authorization: Bearer <token>`.
+        Этот эндпоинт **требует** валидный JWT, но **не требует** API-ключа.
+      tags:
+        - Аутентификация Пользователя
+      security:
+        - BearerAuth: [] # Указываем, что требуется JWT
+      responses:
+        '200':
+          description: Токен валиден
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  userId:
+                    type: string
+                    format: uuid
+                  username:
+                    type: string
+                  role:
+                    type: string
+                    enum: [read_only, management, admin]
+                example:
+                  userId: "a1b2c3d4-e5f6-7890-1234-567890abcdef"
+                  username: "web_user"
+                  role: "management"
+        '401':
+          description: Невалидный, отсутствующий или истекший токен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                missing:
+                  value:
+                    message: "Отсутствует или неверный формат токена авторизации."
+                invalid:
+                  value:
+                    message: "Невалидный или истекший токен."
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  # --- Пути для Управления Пользователями (требуют Admin API Key) ---
+  /api/admin/users:
+    get:
+      summary: Получить список всех пользователей
+      description: |
+        Возвращает список всех зарегистрированных пользователей системы.
+        **Требуется API-ключ с ролью `admin`.**
+      tags:
+        - Управление Пользователями (Admin)
+      security:
+        - ApiKeyAuth: []
+      responses:
+        '200':
+          description: Список пользователей успешно получен
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/User' # Используем схему User (без хеша пароля)
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    post:
+      summary: Создать нового пользователя
+      description: |
+        Создает нового пользователя в системе с указанным именем, паролем и ролью.
+        Пароль будет автоматически захеширован перед сохранением.
+        **Требуется API-ключ с ролью `admin`.**
+      tags:
+        - Управление Пользователями (Admin)
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        description: Данные нового пользователя.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewUser'
+      responses:
+        '201':
+          description: Пользователь успешно создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User' # Возвращаем созданного пользователя (без хеша)
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '409':
+          description: Пользователь с таким именем уже существует
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                message: "Пользователь с таким именем уже существует."
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/admin/users/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: ID пользователя
+    get:
+      summary: Получить пользователя по ID
+      description: |
+        Возвращает информацию о конкретном пользователе по его ID.
+        **Требуется API-ключ с ролью `admin`.**
+      tags:
+        - Управление Пользователями (Admin)
+      security:
+        - ApiKeyAuth: []
+      responses:
+        '200':
+          description: Информация о пользователе
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          description: Неверный формат ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          description: Пользователь не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                message: "Пользователь не найден."
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    patch:
+      summary: Обновить пользователя (роль, статус)
+      description: |
+        Частично обновляет данные пользователя (роль и/или статус активности).
+        **Требуется API-ключ с ролью `admin`.**
+      tags:
+        - Управление Пользователями (Admin)
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        description: Поля для обновления (role, is_active).
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserUpdate'
+      responses:
+        '200':
+          description: Пользователь обновлен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          description: Ошибка валидации данных
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          description: Пользователь не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                message: "Пользователь не найден."
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    delete:
+      summary: Удалить пользователя
+      description: |
+        Удаляет пользователя из системы. **Действие необратимо.**
+        **Требуется API-ключ с ролью `admin`.**
+      tags:
+        - Управление Пользователями (Admin)
+      security:
+        - ApiKeyAuth: []
+      responses:
+        '200':
+          description: Пользователь успешно удален
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Пользователь успешно удален."
+        '400':
+          description: Неверный формат ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          description: Пользователь не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                message: "Пользователь не найден."
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/admin/users/{id}/password:
+    patch:
+      summary: Сменить пароль пользователя
+      description: |
+        Устанавливает новый пароль для указанного пользователя.
+        Новый пароль будет автоматически захеширован.
+        **Требуется API-ключ с ролью `admin`.**
+      tags:
+        - Управление Пользователями (Admin)
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: ID пользователя
+      requestBody:
+        required: true
+        description: Новый пароль.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordChange'
+      responses:
+        '200':
+          description: Пароль успешно изменен
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Пароль успешно изменен."
+        '400':
+          description: Ошибка валидации (например, короткий пароль)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          description: Пользователь не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                message: "Пользователь не найден."
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
 components:
   securitySchemes:
     ApiKeyAuth:
@@ -5788,6 +6147,16 @@ components:
       description: |
         API-ключ для аутентификации и авторизации запросов. Должен передаваться в заголовке `x-api-key` для всех запросов к API.
         Ключи управляются администратором через маршруты `/api/keys`.
+
+    BearerAuth: # Новая схема для JWT
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        Аутентификация пользователя с использованием JWT токена.
+        Токен получается через эндпоинт `POST /api/auth/login` и передается в заголовке `Authorization`.
+        Формат: `Authorization: Bearer <ВАШ_JWT_ТОКЕН>`
+        Используется для запросов от имени вошедшего пользователя (например, из веб-интерфейса).
 
   responses:
     UnauthorizedError:
@@ -5822,9 +6191,161 @@ components:
             $ref: '#/components/schemas/ErrorResponse'
           example:
             message: "Внутренняя ошибка сервера."
-            
+
   schemas:
-    # --- Общие схемы ошибок ---
+    
+    User:
+      type: object
+      description: Информация о пользователе системы (для управления).
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Уникальный идентификатор пользователя
+          readOnly: true
+        username:
+          type: string
+          description: Имя пользователя (логин)
+        role:
+          type: string
+          enum: [read_only, management, admin]
+          description: Роль пользователя в системе (для веб-интерфейса)
+        is_active:
+          type: boolean
+          description: Флаг активности пользователя
+        createdAt:
+          type: string
+          format: date-time
+          description: Дата и время создания пользователя
+          readOnly: true
+        updatedAt:
+          type: string
+          format: date-time
+          description: Дата и время последнего обновления пользователя
+          readOnly: true
+      required:
+        - id
+        - username
+        - role
+        - is_active
+        - createdAt
+        - updatedAt
+      example:
+        id: "a1b2c3d4-e5f6-7890-1234-567890abcdef"
+        username: "web_user"
+        role: "management"
+        is_active: true
+        createdAt: "2025-01-10T10:00:00Z"
+        updatedAt: "2025-01-15T11:30:00Z"
+
+    LoginCredentials:
+      type: object
+      description: Данные для входа пользователя.
+      required:
+        - username
+        - password
+      properties:
+        username:
+          type: string
+          description: Имя пользователя
+          example: "web_user"
+        password:
+          type: string
+          format: password
+          description: Пароль пользователя
+          example: "user_password123"
+
+    AuthResponse:
+      type: object
+      description: Ответ при успешном входе пользователя.
+      required:
+        - token
+        - user
+      properties:
+        token:
+          type: string
+          description: Сгенерированный JWT токен
+        user:
+          type: object
+          description: Информация о вошедшем пользователе
+          properties:
+            id:
+              type: string
+              format: uuid
+            username:
+              type: string
+            role:
+              type: string
+              enum: [read_only, management, admin]
+          required:
+            - id
+            - username
+            - role
+      example:
+        token: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOiJhMWIyYzNkNC1lN..."
+        user:
+          id: "a1b2c3d4-e5f6-7890-1234-567890abcdef"
+          username: "web_user"
+          role: "management"
+
+    NewUser:
+      type: object
+      description: Данные для создания нового пользователя (для API администрирования).
+      required:
+        - username
+        - password
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 50
+          description: Имя пользователя (логин). Должно быть уникальным.
+          example: "new_operator"
+        password:
+          type: string
+          format: password
+          minLength: 6
+          description: Пароль нового пользователя (минимум 6 символов).
+          example: "newP@sswOrd!"
+        role:
+          type: string
+          enum: [read_only, management, admin]
+          default: "read_only"
+          description: Роль пользователя в системе (для веб-интерфейса).
+          example: "read_only"
+        is_active:
+          type: boolean
+          default: true
+          description: Активен ли пользователь при создании.
+          example: true
+
+    UserUpdate:
+      type: object
+      description: Данные для частичного обновления пользователя (для API администрирования).
+      properties:
+        role:
+          type: string
+          enum: [read_only, management, admin]
+          description: Новая роль пользователя.
+          example: "management"
+        is_active:
+          type: boolean
+          description: Новый статус активности пользователя.
+          example: false
+
+    PasswordChange:
+      type: object
+      description: Данные для смены пароля пользователя (для API администрирования).
+      required:
+        - newPassword
+      properties:
+        newPassword:
+          type: string
+          format: password
+          minLength: 6
+          description: Новый пароль пользователя (минимум 6 символов).
+          example: "evenMoreSecur3P@ss!"
+
     ErrorResponse:
       type: object
       properties:
@@ -7350,3 +7871,7 @@ tags:
     description: Управление системными уведомлениями для администратора.       
   - name: Настройки
     description: Управление глобальными настройками системы (например, хранение данных).   
+  - name: Аутентификация Пользователя
+    description: Маршруты для входа пользователя по логину/паролю и получения JWT.
+  - name: Управление Пользователями (Admin)
+    description: Маршруты для CRUD операций над пользователями (требуется API-ключ администратора).
