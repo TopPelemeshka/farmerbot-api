@@ -127,6 +127,7 @@ const cleanupOldData = async () => {
   let totalDeletedSensor = 0;
   let totalDeletedHistory = 0;
   let totalDeletedCommands = 0;
+  totalDeletedRequestLogs = 0;
   const errors = [];
 
   // --- Очистка SensorData ---
@@ -153,7 +154,7 @@ const cleanupOldData = async () => {
     logger.info('[RetentionManager] Хранение SensorData бессрочное, очистка пропущена.');
   }
 
-  // --- Очистка Истории (OperationHistory и Commands) ---
+  // --- Очистка Истории (OperationHistory, RequestLog и Commands) ---
   if (settings.historyRetentionDays > -1) {
     try {
       const cutoffDateHistory = new Date();
@@ -170,6 +171,23 @@ const cleanupOldData = async () => {
       });
       totalDeletedHistory = historyResult;
       logger.info(`[RetentionManager] Удалено ${totalDeletedHistory} записей из OperationHistory.`);
+
+      // --- Очистка RequestLog ---
+      const RequestLog = require('../models/requestLog'); // Убедитесь, что модель импортирована
+      try {
+          const requestLogResult = await RequestLog.destroy({
+              where: {
+                  createdAt: { // Используем createdAt для RequestLog
+                      [Op.lt]: cutoffDateHistory,
+                  },
+              },
+          });
+          totalDeletedRequestLogs = requestLogResult; // Нужна новая переменная
+          logger.info(`[RetentionManager] Удалено ${totalDeletedRequestLogs} записей из RequestLog.`);
+      } catch(error) {
+           logger.error(`[RetentionManager] Ошибка при очистке RequestLog: ${error.message}`);
+           errors.push(`Ошибка RequestLog: ${error.message}`);
+      }
 
       // Очистка Commands (используем createdAt)
       const commandsResult = await Command.destroy({
@@ -202,7 +220,7 @@ const cleanupOldData = async () => {
     await createNotification(
       'system', // Или 'storage'
       'info',
-      `Автоматическая очистка данных завершена. Удалено: SensorData(${totalDeletedSensor}), OperationHistory(${totalDeletedHistory}), Commands(${totalDeletedCommands}).`,
+      `Автоматическая очистка данных завершена. Удалено: SensorData(${totalDeletedSensor}), OperationHistory(${totalDeletedHistory}), Commands(${totalDeletedCommands}, RequestLog(${totalDeletedRequestLogs}).`,
       null
     );
   } else {

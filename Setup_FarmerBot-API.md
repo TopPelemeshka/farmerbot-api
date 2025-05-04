@@ -144,6 +144,20 @@ ALTER USER postgres WITH PASSWORD '<ВАШ_НАДЕЖНЫЙ_ПАРОЛЬ>';
 
 # Выход из пользователя postgres
 exit
+
+# Повторная проверка
+# Перезагрузка PostgreSQL
+sudo systemctl reload postgresql
+
+# Войдите в консоль psql от имени суперпользователя postgres:
+sudo -u postgres psql
+
+# Выполните команду для установки/подтверждения пароля (замените <ВАШ_НАДЕЖНЫЙ_ПАРОЛЬ> на ваш):
+ALTER USER postgres WITH PASSWORD '<ВАШ_НАДЕЖНЫЙ_ПАРОЛЬ>';
+
+# Выйдите из psql:
+\q
+
 ```
 
 ### 2.5. Установка RabbitMQ
@@ -195,6 +209,23 @@ sudo chown www-data:www-data adminer.php
 
 # Перезапуск Apache для применения изменений
 sudo systemctl restart apache2
+
+# Найдите файл pg_hba.conf
+sudo -u postgres psql -c 'SHOW hba_file;'
+
+# Откройте файл для редактирования (например, sudo nano /etc/postgresql/<ВЕРСИЯ>/main/pg_hba.conf)
+
+# Найдите строку для local подключений postgres
+# TYPE  DATABASE        USER            ADDRESS                 METHOD
+local   all             postgres                                peer
+
+# Замените peer (или ident) на md5. Строка должна стать такой:
+# TYPE  DATABASE        USER            ADDRESS                 METHOD
+local   all             postgres                                md5
+
+# Перезагрузите конфигурацию PostgreSQL
+sudo systemctl reload postgresql
+
 ```
 Теперь вы можете получить доступ к Adminer через браузер по адресу: `http://<IP-АДРЕС_RASPBERRY_PI>/adminer.php`
 -   **Система:** PostgreSQL
@@ -212,7 +243,7 @@ cd ~/projects
 
 # Клонировать репозиторий с API сервером (замените URL на ваш)
 git clone <URL_РЕПОЗИТОРИЯ> farmerbot-api
-# Пример: git clone https://github.com/your-username/farmerbot-api.git farmerbot-api
+# Пример: git clone https://intst.ru/farmerbot/farmerbot-api
 
 # Перейти в директорию проекта
 cd farmerbot-api
