@@ -24,8 +24,15 @@ const validateUUID = (paramName) => {
     .withMessage(`${paramName} должен быть валидным UUID.`);
 };
 
-// Загрузка допустимых модулей динамически - УБИРАЕМ ЭТОТ ВЫЗОВ ОТСЮДА
-// const allowedModules = loadAllowedModules(); // <-- УДАЛИТЬ ЭТУ СТРОКУ
+// Middleware для обработки ошибок валидации (если еще нет)
+const handleValidationErrors = (req, res, next) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+      logger.warn(`[Validation Error] Path: ${req.path}`, errors.array());
+      return res.status(400).json({ errors: errors.array() });
+  }
+  next();
+};
 
 // Маршрут для получения всех устройств
 router.get('/', deviceController.getAllDevices);
@@ -85,6 +92,23 @@ router.post('/',
     next();
   },
   deviceController.createDevice
+);
+
+// Маршрут для частичного обновления устройства
+router.patch('/:id',
+  authorize(['admin', 'management']), // Права доступа
+  [ // Валидация
+    validateUUID('id'),
+    body('name').optional().isString().notEmpty().withMessage('Имя не может быть пустым.'),
+    body('location').optional().isString().notEmpty().withMessage('Местоположение не может быть пустым.'),
+    body('interface_config').optional().isObject().withMessage('Конфигурация интерфейса должна быть объектом.'),
+    body('performance').optional({ nullable: true }).isFloat({ gt: 0 }).withMessage('Производительность должна быть положительным числом.'),
+    // Запрещаем изменять тип и модуль через PATCH
+    body('type').not().exists().withMessage('Тип устройства изменять нельзя.'),
+    body('module').not().exists().withMessage('Модуль устройства изменять нельзя.')
+  ],
+  handleValidationErrors, // Обработчик ошибок валидации
+  deviceController.partiallyUpdateDevice // Новая функция контроллера
 );
 
 // Обновленный маршрут для получения доступных веб-камер

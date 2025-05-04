@@ -232,6 +232,70 @@ const createDevice = async (req, res) => {
 };
 
 /**
+ * Частичное обновление устройства по ID
+ */
+const partiallyUpdateDevice = async (req, res) => {
+  const { id } = req.params;
+  const updates = req.body;
+
+  // Запрещаем изменять type и module (на случай, если валидация не сработала)
+  delete updates.type;
+  delete updates.module;
+  delete updates.id; // Запрещаем изменять ID
+  delete updates.createdAt;
+  delete updates.updatedAt;
+
+  try {
+    const device = await Device.findByPk(id);
+    if (!device) {
+      logger.warn(`Попытка обновить несуществующее устройство: ID=${id}`);
+      return res.status(404).json({ message: 'Устройство не найдено.' });
+    }
+
+    // Проверка валидности performance для текущего типа устройства (если performance обновляется)
+    if (updates.hasOwnProperty('performance')) {
+      const typesRequiringPerformance = ['irrigation', 'lamp', 'ventilation'];
+      if (typesRequiringPerformance.includes(device.type) && (updates.performance === undefined || updates.performance === null)) {
+        logger.warn(`Попытка удалить обязательное поле performance для устройства ${id} типа ${device.type}`);
+        return res.status(400).json({ errors: [{ msg: `Поле "performance" обязательно для устройства типа "${device.type}".` }] });
+      }
+    }
+
+    // Валидация interface_config, если оно передано
+    if (updates.hasOwnProperty('interface_config')) {
+      const validationErrors = interfacesConfig.validateInterfaceConfig(
+        device.interface_type, // Используем ТЕКУЩИЙ тип интерфейса устройства
+        updates.interface_config || {}
+      );
+      if (validationErrors.length > 0) {
+        logger.warn(`Ошибка валидации interface_config при обновлении устройства ID=${id}: ${validationErrors.join('; ')}`);
+        return res.status(400).json({
+          message: 'Ошибка валидации конфигурации интерфейса',
+          errors: validationErrors
+        });
+      }
+    }
+
+    // Обновляем устройство только переданными полями
+    await device.update(updates);
+
+    logger.info(`Устройство частично обновлено: ID=${id}`);
+    // Возвращаем полный объект обновленного устройства
+    res.status(200).json(device);
+
+  } catch (error) {
+     // Обработка ошибок валидации Sequelize (например, если name сделали пустым)
+     if (error.name === 'SequelizeValidationError' && error.errors) {
+       const validationMessages = error.errors.map(e => e.message);
+       logger.error(`Ошибка валидации Sequelize при обновлении устройства ID=${id}: ${validationMessages.join(', ')}`);
+       return res.status(400).json({ message: 'Ошибка валидации данных', errors: validationMessages });
+    }
+    logger.error(`Ошибка при частичном обновлении устройства ID=${id}: ${error.message}`);
+    res.status(500).json({ message: 'Внутренняя ошибка сервера.' });
+  }
+};
+
+/**
  * Удаление устройства по ID
  */
 const deleteDevice = async (req, res) => {
@@ -469,4 +533,5 @@ module.exports = {
   getInterfaces,
   getDeviceAvailableCommands,
   getAllModuleDefinitions,
+  partiallyUpdateDevice,
 };

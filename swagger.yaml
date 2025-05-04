@@ -1883,6 +1883,62 @@ paths:
                 message: "Внутренняя ошибка сервера."
 
   /api/devices/{id}:
+    patch:
+      summary: Частично обновить данные устройства
+      description: |
+        Позволяет обновить одно или несколько полей устройства, таких как имя, расположение,
+        конфигурация интерфейса или производительность. Поля, не переданные в запросе,
+        останутся без изменений. Изменение полей `type` и `module` не поддерживается.
+
+        Доступно только для ролей `admin` и `management`.
+      security:
+        - ApiKeyAuth: []
+      tags:
+        - Устройства
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: ID обновляемого устройства.
+      requestBody:
+        required: true
+        description: Объект с полями для обновления.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceUpdate' # Новая схема
+            example:
+              name: "Обновленная камера"
+              location: "Новое место"
+              interface_config:
+                resolution: "1920x1080"
+                quality: 95
+              performance: 2000 # Пример для лампы/вентиляции/полива
+      responses:
+        '200':
+          description: Устройство успешно обновлено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Device' # Возвращаем полный объект обновленного устройства
+        '400':
+          description: Ошибка валидации данных (например, неверный формат, недопустимые значения)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
     delete:
       summary: Удалить устройство по ID
       description: |
@@ -5733,6 +5789,40 @@ components:
         API-ключ для аутентификации и авторизации запросов. Должен передаваться в заголовке `x-api-key` для всех запросов к API.
         Ключи управляются администратором через маршруты `/api/keys`.
 
+  responses:
+    UnauthorizedError:
+      description: Недействительный или отсутствующий API-ключ
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            message: "Недействительный API-ключ."
+    ForbiddenError:
+      description: Недостаточно прав для данного действия
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            message: "Недостаточно прав для данного действия."
+    NotFoundError:
+      description: Ресурс не найден
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            message: "Устройство не найдено."
+    InternalServerError:
+      description: Внутренняя ошибка сервера
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            message: "Внутренняя ошибка сервера."
+            
   schemas:
     # --- Общие схемы ошибок ---
     ErrorResponse:
@@ -6149,6 +6239,29 @@ components:
         performance: null
         createdAt: "2024-04-15T08:30:00Z"
         updatedAt: "2024-04-25T14:00:00Z"
+
+    DeviceUpdate:
+      type: object
+      description: Данные для частичного обновления устройства.
+      properties:
+        name:
+          type: string
+          description: Новое имя устройства.
+        location:
+          type: string
+          description: Новое местоположение устройства.
+        interface_config:
+          type: object
+          description: Новая конфигурация интерфейса подключения. Структура зависит от `interface_type` устройства.
+          additionalProperties: true
+        performance:
+          type: number
+          format: float
+          description: Новое значение производительности устройства (если применимо).
+          minimum: 0
+      example:
+        name: "Камера (обновлено)"
+        interface_config: { quality: 92 }
 
     NewDevice:
       type: object
