@@ -108,13 +108,20 @@ const sendCommandToDevice = async (device, interfaceInfo, command) => {
       if (command.charAt(0) === 'P') {
           // Команда Pxx, где xx - мощность 00-99
           const powerValue = parseInt(command.substring(1), 10);
-          // Arduino ожидает байт адреса + 'P' + байт мощности
-          message = Buffer.from([deviceAddress, 'P'.charCodeAt(0), powerValue]);
-          logger.info(`[LAMP_RS485] Отправка команды P с мощностью ${powerValue}%`);
+          // Форматируем мощность в строку из двух символов (e.g., "05", "50", "99")
+          const powerString = powerValue.toString().padStart(2, '0');
+          // Получаем ASCII коды для каждого символа строки мощности
+          const powerDigit1Ascii = powerString.charCodeAt(0);
+          const powerDigit2Ascii = powerString.charCodeAt(1);
+          // Arduino ожидает: адрес + 'P' + ASCII цифры 1 + ASCII цифры 2
+          message = Buffer.from([deviceAddress, 'P'.charCodeAt(0), powerDigit1Ascii, powerDigit2Ascii]);
+          // --- КОНЕЦ ИСПРАВЛЕНИЯ ---
+
+          logger.info(`[LAMP_RS485] Отправка команды P с мощностью ${powerValue}% (Строка: ${powerString}, Байты: ${message.toString('hex')})`); // Добавлено логирование байт
       } else {
           // Команды '0', '1', 'S'
           message = Buffer.from([deviceAddress, command.charCodeAt(0)]);
-           logger.info(`[LAMP_RS485] Отправка команды ${command.charAt(0)}`);
+          logger.info(`[LAMP_RS485] Отправка команды ${command.charAt(0)} (Байты: ${message.toString('hex')})`); // Добавлено логирование байт
       }
 
 
@@ -149,9 +156,10 @@ const turnOnHandler = async (device, parameters, interfaceInfo) => {
   power = Math.max(0, Math.min(100, power)); // Ограничение 0-100
   logger.info(`[LAMP_RS485] Включение лампы ID=${device.id} с мощностью ${power}%`);
 
-  // Используем команду '1' для 100% или 'Pxx' для другой мощности
-  const command = power === 100 ? '1' : `P${power.toString().padStart(2, '0')}`;
-  const result = await sendCommandToDevice(device, interfaceInfo, command);
+  // Формируем строку команды: '1' для 100% или 'Pxx' (с двумя цифрами) для < 100%
+  const commandString = power === 100 ? '1' : `P${power.toString().padStart(2, '0')}`;
+  // Вызываем sendCommandToDevice с этой строкой
+  const result = await sendCommandToDevice(device, interfaceInfo, commandString);
   return { success: true, state: { is_active: result.state, power: result.power } };
 };
 

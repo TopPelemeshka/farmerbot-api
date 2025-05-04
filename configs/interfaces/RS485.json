@@ -50,7 +50,7 @@
     ],
     "globalConfig": {
       "comment": "Эти настройки используются для всех устройств RS-485 и должны быть одинаковыми для всех устройств на одной шине.",
-      "adapter_port": "COM14",
+      "adapter_port": "/dev/ttyUSB0",
       "baud_rate": 9600,
       "parity": "none",
       "stop_bits": 1,

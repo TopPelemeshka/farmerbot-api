@@ -110,7 +110,7 @@ function getDefaultInterfaces() {
         }
       ],
       globalConfig: {
-        adapter_port: 'COM1',
+        adapter_port: '/dev/ttyUSB0',
         baud_rate: 9600
       }
     }

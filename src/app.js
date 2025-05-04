@@ -24,6 +24,8 @@ const scenarioRoutes = require('./routes/scenarios');
 const logRoutes = require('./routes/logs');
 const notificationRoutes = require('./routes/notifications');
 const settingsRoutes = require('./routes/settings');
+const https = require('https'); // <--- ДОБАВИТЬ
+const fs = require('fs');
 require('dotenv').config();
 
 const app = express();
@@ -123,6 +125,26 @@ app.use('/api', settingsRoutes);
 // Централизованный обработчик ошибок (должен быть подключён после всех маршрутов)
 app.use(errorHandler);
 
+const httpsOptions = {};
+const certPath = path.join(__dirname, '..', 'certs', 'server.crt');
+const keyPath = path.join(__dirname, '..', 'certs', 'server.key');
+
+try {
+    if (fs.existsSync(keyPath) && fs.existsSync(certPath)) {
+        httpsOptions.key = fs.readFileSync(keyPath);
+        httpsOptions.cert = fs.readFileSync(certPath);
+        logger.info('SSL сертификат и ключ успешно загружены.');
+    } else {
+        logger.warn('Файлы SSL сертификата и/или ключа не найдены в директории ./certs/');
+        logger.warn('Сервер будет запущен по HTTP. Для HTTPS создайте сертификаты.');
+        // Оставляем httpsOptions пустым, если файлы не найдены
+    }
+} catch (error) {
+    logger.error(`Ошибка при чтении файлов SSL: ${error.message}`);
+    // Оставляем httpsOptions пустым при ошибке чтения
+}
+
+
 // Инициализация сервера
 const startServer = async () => {
   try {
@@ -137,9 +159,18 @@ const startServer = async () => {
     logger.info('[app] Синхронизация схемы БД завершена.');
 
     const PORT = process.env.PORT || 3000;
-    app.listen(PORT, () => {
-      logger.info(`Сервер запущен на порту ${PORT}`);
-    });
+
+    if (httpsOptions.key && httpsOptions.cert) {
+        https.createServer(httpsOptions, app).listen(PORT, () => {
+            logger.info(`Сервер HTTPS запущен на порту ${PORT}`); // <-- Обновлено сообщение
+        });
+    } else {
+        // Запуск HTTP сервера, если сертификаты не найдены
+        app.listen(PORT, () => {
+            logger.warn(`ЗАПУСК В РЕЖИМЕ HTTP (сертификаты не найдены). Сервер запущен на порту ${PORT}`);
+        });
+    }
+
   } catch (error) {
     logger.error(`Ошибка при запуске сервера: ${error.message}`);
     process.exit(1);
