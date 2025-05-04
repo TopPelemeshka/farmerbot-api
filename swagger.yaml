@@ -5624,6 +5624,71 @@ paths:
                schema:
                  $ref: '#/components/schemas/ErrorResponse'
 
+  /api/settings/retention:
+    get:
+      summary: Получить настройки хранения исторических данных
+      description: |
+        Возвращает текущие настройки сроков хранения данных для показаний сенсоров (`sensor_data`)
+        и истории операций (`operation_histories`, `commands`).
+        Значение `-1` означает бессрочное хранение.
+
+        **Доступно только для роли `admin`.**
+      security:
+        - ApiKeyAuth: []
+      tags:
+        - Настройки
+      responses:
+        '200':
+          description: Настройки успешно получены
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RetentionSettings'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError' # Ссылка на стандартный ответ
+        '403':
+          $ref: '#/components/responses/ForbiddenError' # Ссылка на стандартный ответ
+        '500':
+          $ref: '#/components/responses/InternalServerError' # Ссылка на стандартный ответ
+    put:
+      summary: Обновить настройки хранения исторических данных
+      description: |
+        Обновляет сроки хранения данных для показаний сенсоров и истории операций.
+        Принимает объект с полями `sensorDataRetentionDays` и/или `historyRetentionDays`.
+        Значение `-1` означает бессрочное хранение.
+        Обновленные настройки сохраняются в файл `configs/retention.json` на сервере.
+
+        **Доступно только для роли `admin`.**
+      security:
+        - ApiKeyAuth: []
+      tags:
+        - Настройки
+      requestBody:
+        required: true
+        description: Объект с новыми настройками. Можно передавать только изменяемые поля.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RetentionSettingsUpdate'
+            example:
+              sensorDataRetentionDays: 180
+              historyRetentionDays: 60
+      responses:
+        '200':
+          description: Настройки успешно обновлены
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RetentionSettings' # Возвращаем полные обновленные настройки
+        '400':
+          $ref: '#/components/responses/ValidationError' # Ссылка на стандартный ответ
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
 components:
   securitySchemes:
     ApiKeyAuth:
@@ -7078,6 +7143,37 @@ components:
         - createdAt
         - updatedAt
 
+    RetentionSettings:
+      type: object
+      description: Настройки сроков хранения исторических данных.
+      properties:
+        sensorDataRetentionDays:
+          type: integer
+          description: Срок хранения данных сенсоров (`sensor_data`) в днях. -1 = бессрочно.
+          example: 365
+        historyRetentionDays:
+          type: integer
+          description: Срок хранения истории операций (`operation_histories`, `commands`) в днях. -1 = бессрочно.
+          example: 90
+      required:
+        - sensorDataRetentionDays
+        - historyRetentionDays
+
+    RetentionSettingsUpdate:
+      type: object
+      description: Параметры для обновления настроек хранения данных.
+      properties:
+        sensorDataRetentionDays:
+          type: integer
+          description: Новый срок хранения данных сенсоров в днях. -1 = бессрочно.
+          minimum: -1
+          example: 180
+        historyRetentionDays:
+          type: integer
+          description: Новый срок хранения истории операций в днях. -1 = бессрочно.
+          minimum: -1
+          example: 60
+
 tags:
   - name: Устройства
     description: Управление устройствами (добавление, удаление, активация/деактивация, получение списка и информации).
@@ -7104,4 +7200,6 @@ tags:
   - name: Логи
     description: Просмотр системных логов сервера (только для `admin`).
   - name: Уведомления
-    description: Управление системными уведомлениями для администратора.          
+    description: Управление системными уведомлениями для администратора.       
+  - name: Настройки
+    description: Управление глобальными настройками системы (например, хранение данных).   

@@ -6,6 +6,7 @@ const Device = require('./models/device');
 const ApiKey = require('./models/apiKey');
 const { sendCommand } = require('./producers/sendCommand');
 const OperationHistory = require('./models/operationHistory');
+const retentionManager = require('./utils/retentionManager');
 const logger = require('./utils/logger');
 const commandsConfig = require('./config/commands');
 const diskSpaceManager = require('./utils/diskSpaceManager');
@@ -16,6 +17,18 @@ const API_KEY_EXPIRATION_DAYS = 360; // Дней до "устаревания" �
 // Функция для запуска планировщика
 const startScheduler = async () => {
 
+  // --- Новая задача: Очистка старых данных (раз в день в 4:00 ночи) ---
+  cron.schedule('0 4 * * *', async () => {
+    logger.info('[Scheduler] Запуск плановой очистки старых данных...');
+    try {
+      await retentionManager.cleanupOldData();
+      logger.info('[Scheduler] Плановая очистка старых данных завершена.');
+    } catch (error) {
+      logger.error(`[Scheduler] Ошибка во время плановой очистки старых данных: ${error.message}`);
+      // Уведомление об ошибке уже отправляется внутри cleanupOldData
+    }
+  });
+  
   // --- Новая задача: Проверка возраста API ключей (раз в день в 3:00 ночи) ---
   cron.schedule('0 3 * * *', async () => {
     logger.info('[Scheduler] Запуск плановой проверки возраста API-ключей...');

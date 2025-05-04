@@ -1,0 +1,4 @@
+{
+  "sensorDataRetentionDays": 365,
+  "historyRetentionDays": 90
+}
