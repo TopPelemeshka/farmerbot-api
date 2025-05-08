@@ -183,7 +183,7 @@ const startServer = async () => {
     const PORT = process.env.PORT || 3000;
 
     if (httpsOptions.key && httpsOptions.cert) {
-        https.createServer(httpsOptions, app).listen(PORT, () => {
+        https.createServer(httpsOptions, app).listen(PORT, '0.0.0.0', () => { // <--- ДОБАВЛЕН ХОСТ '0.0.0.0'
             logger.info(`Сервер HTTPS запущен на порту ${PORT}`); // <-- Обновлено сообщение
         });
     } else {

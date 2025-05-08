@@ -94,21 +94,43 @@ router.post('/',
   deviceController.createDevice
 );
 
-// Маршрут для частичного обновления устройства
-router.patch('/:id',
-  authorize(['admin', 'management']), // Права доступа
-  [ // Валидация
-    validateUUID('id'),
-    body('name').optional().isString().notEmpty().withMessage('Имя не может быть пустым.'),
-    body('location').optional().isString().notEmpty().withMessage('Местоположение не может быть пустым.'),
-    body('interface_config').optional().isObject().withMessage('Конфигурация интерфейса должна быть объектом.'),
-    body('performance').optional({ nullable: true }).isFloat({ gt: 0 }).withMessage('Производительность должна быть положительным числом.'),
-    // Запрещаем изменять тип и модуль через PATCH
-    body('type').not().exists().withMessage('Тип устройства изменять нельзя.'),
-    body('module').not().exists().withMessage('Модуль устройства изменять нельзя.')
-  ],
-  handleValidationErrors, // Обработчик ошибок валидации
-  deviceController.partiallyUpdateDevice // Новая функция контроллера
+// Маршрут: получение доступных интерфейсов подключения
+router.get(
+  '/interfaces',
+  authorize(['admin', 'management', 'read_only']),
+  deviceController.getInterfaces
+);
+
+// Маршрут: получение доступных портов и устройств
+router.get(
+  '/ports',
+  authorize(['admin', 'management', 'read_only']),
+  async (req, res) => {
+    try {
+      const availablePorts = await portScanner.getAllPorts();
+      const occupiedPorts = await portScanner.getOccupiedPorts();
+      res.status(200).json({
+        available: availablePorts,
+        occupied: occupiedPorts
+      });
+    } catch (error) {
+      logger.error(`Ошибка при получении списка портов: ${error.message}`);
+      res.status(500).json({ message: 'Внутренняя ошибка сервера.' });
+    }
+  }
+);
+
+// Маршрут для получения списка доступных модулей (старый, только имена)
+router.get(
+  '/modules',
+  authorize(['admin', 'management', 'read_only']),
+  deviceController.getModules
+);
+
+// Маршрут: Получение определений всех модулей и их команд
+router.get('/modules/definitions',
+  authorize(['admin', 'management', 'read_only']),
+  deviceController.getAllModuleDefinitions
 );
 
 // Обновленный маршрут для получения доступных веб-камер
@@ -201,6 +223,29 @@ router.get('/webcams',
   }
 );
 
+// Маршрут для частичного обновления устройства
+router.patch('/:id',
+  authorize(['admin', 'management']), // Права доступа
+  [ // Валидация
+    validateUUID('id'),
+    body('name').optional().isString().notEmpty().withMessage('Имя не может быть пустым.'),
+    body('location').optional().isString().notEmpty().withMessage('Местоположение не может быть пустым.'),
+    body('interface_config').optional().isObject().withMessage('Конфигурация интерфейса должна быть объектом.'),
+    body('performance').optional({ nullable: true }).isFloat({ gt: 0 }).withMessage('Производительность должна быть положительным числом.'),
+    // Запрещаем изменять тип и модуль через PATCH
+    body('type').not().exists().withMessage('Тип устройства изменять нельзя.'),
+    body('module').not().exists().withMessage('Модуль устройства изменять нельзя.')
+  ],
+  handleValidationErrors, // Обработчик ошибок валидации
+  deviceController.partiallyUpdateDevice // Новая функция контроллера
+);
+
+router.get('/:id', // Убедитесь, что параметр называется :id
+  authorize(['admin', 'management', 'read_only']), // Доступ всем аутентифицированным
+  [ validateUUID('id') ], // Валидация ID
+  handleValidationErrors, // Обработчик ошибок валидации
+  deviceController.getDeviceById // Контроллер для получения одного устройства
+);
 
 // Маршрут для удаления устройства
 router.delete('/:id',
@@ -323,18 +368,6 @@ router.delete('/:id/schedules/:scheduleId',
   scheduleController.deleteSchedule
 );
 
-// Маршрут для получения списка доступных модулей (старый, только имена)
-router.get(
-  '/modules',
-  authorize(['admin', 'management', 'read_only']),
-  deviceController.getModules
-);
-
-// Маршрут: Получение определений всех модулей и их команд
-router.get('/modules/definitions',
-  authorize(['admin', 'management', 'read_only']),
-  deviceController.getAllModuleDefinitions
-);
 
 // Маршрут: Получение доступных команд для конкретного устройства
 router.get('/:id/available-commands',
@@ -352,13 +385,6 @@ router.get('/:id/available-commands',
   deviceController.getDeviceAvailableCommands
 );
 
-
-// Маршрут: получение доступных интерфейсов подключения
-router.get(
-  '/interfaces',
-  authorize(['admin', 'management', 'read_only']),
-  deviceController.getInterfaces
-);
 
 // Маршрут: получение последнего статуса устройства
 router.get('/:id/status',
@@ -394,25 +420,6 @@ router.get('/:id/history',
     next();
   },
   deviceStatusController.getDeviceOperationHistory
-);
-
-// Маршрут: получение доступных портов и устройств
-router.get(
-  '/ports',
-  authorize(['admin', 'management', 'read_only']),
-  async (req, res) => {
-    try {
-      const availablePorts = await portScanner.getAllPorts();
-      const occupiedPorts = await portScanner.getOccupiedPorts();
-      res.status(200).json({
-        available: availablePorts,
-        occupied: occupiedPorts
-      });
-    } catch (error) {
-      logger.error(`Ошибка при получении списка портов: ${error.message}`);
-      res.status(500).json({ message: 'Внутренняя ошибка сервера.' });
-    }
-  }
 );
 
 // Маршрут: получение фотографий устройства

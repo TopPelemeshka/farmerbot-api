@@ -521,6 +521,23 @@ const getModules = async (req, res) => {
   }
 };
 
+const getDeviceById = async (req, res, next) => {
+  const { id } = req.params;
+  try {
+    // Исключаем ненужные ассоциации для простого запроса
+    const device = await Device.findByPk(id);
+
+    if (!device) {
+      logger.warn(`[DeviceController] Устройство с ID ${id} не найдено.`);
+      return res.status(404).json({ message: 'Устройство не найдено.' });
+    }
+    logger.info(`[DeviceController] Получена информация об устройстве ID: ${id}`);
+    res.status(200).json(device);
+  } catch (error) {
+    logger.error(`[DeviceController] Ошибка при получении устройства ID ${id}: ${error.message}`);
+    next(error); // Передаем в центральный обработчик
+  }
+};
 
 module.exports = {
   getAllDevices,
@@ -534,4 +551,5 @@ module.exports = {
   getDeviceAvailableCommands,
   getAllModuleDefinitions,
   partiallyUpdateDevice,
+  getDeviceById,
 };

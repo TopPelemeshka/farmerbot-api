@@ -1891,6 +1891,51 @@ paths:
                 message: "Внутренняя ошибка сервера."
 
   /api/devices/{id}:
+    get: #
+      summary: Получить устройство по ID
+      description: |
+        Возвращает полную информацию о конкретном устройстве по его уникальному идентификатору (UUID).
+
+        Доступно для всех ролей (`admin`, `management`, `read_only`).
+      security:
+        - ApiKeyAuth: []
+      tags:
+        - Устройства
+      responses:
+        '200':
+          description: Информация об устройстве успешно получена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Device' # Ссылка на существующую схему Device
+              example: # Пример ответа, можно взять из существующего GET /api/devices
+                id: "550e8400-e29b-41d4-a716-446655440000"
+                type: "camera"
+                name: "Камера основная"
+                location: "Теплица №1"
+                module: "usbWebcam"
+                is_active: true
+                port: null
+                interface_type: "USB"
+                interface_config:
+                  deviceIndex: 0
+                  resolution: "1280x720"
+                  quality: 90
+                  format: "JPEG"
+                  delay: 5
+                performance: null
+                createdAt: "2024-04-15T08:30:00Z"
+                updatedAt: "2024-04-25T14:00:00Z"
+        '400':
+          $ref: '#/components/responses/ValidationError' # Ссылка на стандартный ответ с ошибкой валидации
+        '401':
+          $ref: '#/components/responses/UnauthorizedError' # Ссылка на стандартный ответ Unauthorized
+        '403':
+          $ref: '#/components/responses/ForbiddenError' # Ссылка на стандартный ответ Forbidden
+        '404':
+          $ref: '#/components/responses/NotFoundError' # Ссылка на стандартный ответ Not Found
+        '500':
+          $ref: '#/components/responses/InternalServerError' # Ссылка на стандартный ответ Internal Server Error
     patch:
       summary: Частично обновить данные устройства
       description: |
