@@ -95,6 +95,87 @@ servers:
 security:
   - ApiKeyAuth: []
 paths:
+  /api/devices/{id}/data-fields:
+    get:
+      summary: Получить список полей данных, возвращаемых устройством
+      description: |
+        Возвращает список полей данных, которые могут быть возвращены этим устройством
+        (например, в ответе на команду `getStatus` или `getData`).
+        Эта информация полезна для настройки триггеров в сценариях автоматизации.
+        Каждое поле содержит имя (возможно, с точкой для вложенности),
+        описание и тип данных.
+
+        Доступно для всех ролей (`admin`, `management`, `read_only`).
+      tags:
+        - Устройства
+        - Данные устройств # Новая или существующая метка
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: ID устройства, для которого запрашиваются поля данных.
+      responses:
+        '200':
+          description: Список полей данных успешно получен
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DataFieldDefinition'
+              examples:
+                sensor:
+                  summary: Поля для датчика температуры/влажности
+                  value:
+                    - name: "temperature"
+                      description: "Температура воздуха"
+                      type: "number"
+                      unit: "°C"
+                    - name: "humidity"
+                      description: "Относительная влажность воздуха"
+                      type: "number"
+                      unit: "%"
+                    - name: "is_available"
+                      description: "Доступность датчика"
+                      type: "boolean"
+                window_sensor:
+                  summary: Поля для датчика окна
+                  value:
+                    - name: "is_open"
+                      description: "Состояние окна (Открыто/Закрыто)"
+                      type: "boolean"
+                    - name: "pin_state"
+                      description: "Состояние GPIO пина (0/1)"
+                      type: "number"
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError' # Может вернуться при отключенном ключе
+        '404':
+          description: Устройство не найдено или для его модуля не определены поля данных.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                device_not_found:
+                  summary: Устройство не найдено
+                  value:
+                    message: "Устройство не найдено."
+                fields_not_defined:
+                  summary: Поля данных не определены
+                  value:
+                    message: "Поля данных для модуля этого устройства не определены." # Или возвращать пустой массив в 200 OK? (Текущая реализация возвращает пустой массив)
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
   /api/storage:
     get:
       summary: Получить информацию о состоянии хранилища фотографий
@@ -6239,6 +6320,33 @@ components:
 
   schemas:
     
+    DataFieldDefinition:
+      type: object
+      description: Описание поля данных, возвращаемого устройством.
+      properties:
+        name:
+          type: string
+          description: "Имя поля данных (ключ). Может использовать точечную нотацию для вложенных полей, например 'state.power'."
+          example: "temperature"
+        description:
+          type: string
+          description: "Человекочитаемое описание поля."
+          example: "Температура воздуха"
+        type:
+          type: string
+          enum: [number, string, boolean, object, array] # Возможные типы данных
+          description: "Ожидаемый тип данных значения этого поля."
+          example: "number"
+        unit:
+          type: string
+          nullable: true
+          description: "Единица измерения (если применимо)."
+          example: "°C"
+      required:
+        - name
+        - description
+        - type
+        
     User:
       type: object
       description: Информация о пользователе системы (для управления).
@@ -7920,3 +8028,5 @@ tags:
     description: Маршруты для входа пользователя по логину/паролю и получения JWT.
   - name: Управление Пользователями (Admin)
     description: Маршруты для CRUD операций над пользователями (требуется API-ключ администратора).
+  - name: Данные устройств
+    description: Получение информации о данных, возвращаемых устройствами.

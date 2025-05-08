@@ -28,11 +28,17 @@ const getStatusHandler = async (device, parameters, interfaceInfo) => {
 // --- Экспорт метаданных и обработчиков ---
 module.exports = {
   description: "Базовый тестовый модуль для сенсора. Имитирует получение данных температуры, влажности и CO2, а также статуса.",
-
+  dataFields: [
+    { name: 'temperature', type: 'number', description: 'Температура воздуха', unit: '°C' },
+    { name: 'humidity', type: 'number', description: 'Относительная влажность воздуха', unit: '%' },
+    { name: 'co2', type: 'number', description: 'Уровень CO2', unit: 'ppm' },
+    { name: 'is_available', type: 'boolean', description: 'Доступность датчика (из getStatus)' }, // Пример поля из getStatus
+    { name: 'status', type: 'string', description: 'Текстовый статус датчика (из getStatus)' } // Пример поля из getStatus
+  ],
   commands: {
     getData: {
       description: "Получает смоделированные данные с сенсора (температура, влажность, CO2).",
-      parameters: [], // Нет параметров
+      parameters: [],
       handler: getDataHandler
     },
     getStatus: {

@@ -600,6 +600,16 @@ async function captureWithNodeWebcam(camera, outputPath, resolution, quality, de
 // --- Экспорт метаданных и обработчиков ---
 module.exports = {
   description: "Модуль для управления USB веб-камерами. Использует FFmpeg (предпочтительно) или node-webcam для захвата изображений. Позволяет получать фото и статус камеры.",
+  dataFields: [
+    { name: 'is_available', type: 'boolean', description: 'Доступна ли камера для использования' },
+    { name: 'is_connected', type: 'boolean', description: 'Подключена ли камера к системе' },
+    { name: 'status', type: 'string', description: 'Текстовый статус камеры (OK/Error)' },
+    { name: 'name', type: 'string', description: 'Имя камеры, определенное системой' },
+    { name: 'index', type: 'number', description: 'Индекс камеры в системе' },
+    { name: 'resolution', type: 'string', description: 'Текущее установленное разрешение' },
+    { name: 'resolution_supported', type: 'boolean', description: 'Поддерживается ли текущее разрешение' }
+    // supported_resolutions и supported_formats - массивы, пока не добавляем как dataFields для триггеров
+  ],
   commands: {
     getPhoto: {
       description: "Захватывает фотографию с указанной USB веб-камеры. Параметры (разрешение, качество, задержка) берутся из конфигурации интерфейса устройства.",
@@ -612,7 +622,6 @@ module.exports = {
       handler: getStatusHandler
     }
   },
-  // Экспортируем также вспомогательные функции, используемые контроллером
   listCameras,
   getCameraResolutions,
   getSupportedFormats,

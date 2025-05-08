@@ -78,7 +78,11 @@ const getStatusHandler = async (device, parameters, interfaceInfo) => {
 // --- Экспорт метаданных и обработчиков ---
 module.exports = {
   description: "Базовый тестовый модуль для камеры. Имитирует получение фотографии и статуса.",
-
+  dataFields: [
+    { name: 'is_available', type: 'boolean', description: 'Доступность камеры (имитация)' },
+    { name: 'is_connected', type: 'boolean', description: 'Подключена ли камера (имитация)' },
+    { name: 'status', type: 'string', description: 'Текстовый статус камеры (имитация)' }
+  ],
   commands: {
     getPhoto: {
       description: "Имитирует получение фотографии с камеры.",

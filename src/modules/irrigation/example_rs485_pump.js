@@ -157,7 +157,13 @@ const getStatusHandler = async (device, parameters, interfaceInfo) => {
 // --- Экспорт метаданных и обработчиков ---
 module.exports = {
   description: "[Пример] Имитация управления насосом через RS-485.",
-
+  dataFields: [
+    { name: 'is_active', type: 'boolean', description: 'Состояние насоса (Вкл/Выкл)' },
+    { name: 'speed_percent', type: 'number', description: 'Текущая скорость насоса', unit: '%' },
+    { name: 'pressure_bar', type: 'number', description: 'Давление насоса (имитация)', unit: 'bar' },
+    { name: 'error_code', type: 'string', description: 'Код ошибки (имитация, null если нет ошибки)' }
+    // last_command_time обычно не используется в триггерах
+  ],
   commands: {
     turnOn: {
       description: "Включает насос (RS485 - имитация).",

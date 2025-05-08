@@ -61,11 +61,15 @@ const getStatusHandler = async (device, parameters, interfaceInfo) => {
 // --- Экспорт метаданных и обработчиков ---
 module.exports = {
   description: "[Пример] Имитация простого USB-датчика температуры.",
-
+  dataFields: [
+    { name: 'temperature', type: 'number', description: 'Температура', unit: '°C' },
+    { name: 'is_available', type: 'boolean', description: 'Доступность датчика (из getStatus)' },
+    { name: 'status', type: 'string', description: 'Текстовый статус (из getStatus)' }
+  ],
   commands: {
     getData: {
       description: "Получает имитированные данные температуры с USB-датчика.",
-      parameters: [], // Нет параметров для этой команды
+      parameters: [],
       handler: getDataHandler
     },
     getStatus: {

@@ -41,24 +41,29 @@ const moveToPositionHandler = async (device, parameters, interfaceInfo) => {
 
 // --- Экспорт метаданных и обработчиков ---
 module.exports = {
-  description: "Базовый тестовый модуль для манипулятора. Имитирует получение статуса и выполнение команды перемещения.",
-
-  commands: {
-    getStatus: {
-      description: "Получает смоделированный статус манипулятора (занят ли, текущая позиция).",
-      parameters: [],
-      handler: getStatusHandler
-    },
-    // Пример добавления кастомной команды
-    moveToPosition: {
-        description: "Имитирует перемещение манипулятора в заданные координаты.",
-        parameters: [
-            { name: "x", type: "number", description: "Координата X", required: true },
-            { name: "y", type: "number", description: "Координата Y", required: true },
-            { name: "z", type: "number", description: "Координата Z", required: true }
-        ],
-        handler: moveToPositionHandler
+    description: "Базовый тестовый модуль для манипулятора. Имитирует получение статуса и выполнение команды перемещения.",
+    dataFields: [
+      { name: 'is_busy', type: 'boolean', description: 'Занят ли манипулятор движением' },
+      { name: 'current_position.x', type: 'number', description: 'Текущая координата X' },
+      { name: 'current_position.y', type: 'number', description: 'Текущая координата Y' },
+      { name: 'current_position.z', type: 'number', description: 'Текущая координата Z' },
+      { name: 'status', type: 'string', description: 'Текстовый статус (Idle/Moving)' }
+      // final_position - это результат команды, а не постоянное поле статуса
+    ],
+    commands: {
+      getStatus: {
+        description: "Получает смоделированный статус манипулятора (занят ли, текущая позиция).",
+        parameters: [],
+        handler: getStatusHandler
+      },
+      moveToPosition: {
+          description: "Имитирует перемещение манипулятора в заданные координаты.",
+          parameters: [
+              { name: "x", type: "number", description: "Координата X", required: true },
+              { name: "y", type: "number", description: "Координата Y", required: true },
+              { name: "z", type: "number", description: "Координата Z", required: true }
+          ],
+          handler: moveToPositionHandler
+      }
     }
-    // Другие команды: grab, release, home и т.д.
-  }
-};
+  };

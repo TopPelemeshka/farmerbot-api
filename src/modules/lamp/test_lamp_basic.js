@@ -36,7 +36,11 @@ const getStatusHandler = async (device, parameters, interfaceInfo) => {
 // --- Экспорт метаданных и обработчиков ---
 module.exports = {
   description: "Базовый тестовый модуль для лампы. Имитирует включение/выключение с заданной мощностью и получение статуса.",
-
+  dataFields: [
+    { name: 'is_active', type: 'boolean', description: 'Состояние лампы (Вкл/Выкл)' },
+    { name: 'power', type: 'number', description: 'Текущая мощность лампы', unit: '%' },
+    { name: 'status', type: 'string', description: 'Текстовый статус (On/Off)' }
+  ],
   commands: {
     turnOn: {
       description: "Включает лампу с заданной мощностью (имитация).",

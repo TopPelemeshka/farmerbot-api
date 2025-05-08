@@ -81,7 +81,12 @@ const setOpenStateHandler = async (device, parameters, interfaceInfo) => {
 // --- Экспорт метаданных и обработчиков ---
 module.exports = {
   description: "[Пример] Имитация простого GPIO датчика открытия/закрытия окна.",
-
+  dataFields: [
+    { name: 'is_open', type: 'boolean', description: 'Состояние окна (Открыто/Закрыто)' },
+    { name: 'is_available', type: 'boolean', description: 'Доступность датчика (из getStatus)' },
+    { name: 'pin_state', type: 'number', description: 'Состояние GPIO пина (0/1)' },
+    { name: 'current_state', type: 'string', description: 'Текстовое состояние (open/closed)' }
+  ],
   commands: {
     getData: {
       description: "Получает имитированное состояние окна (открыто/закрыто).",
@@ -93,8 +98,7 @@ module.exports = {
       parameters: [],
       handler: getStatusHandler
     },
-    // Добавляем тестовую команду
-    _setOpenState: {
+    _setOpenState: { // Тестовая команда остается
         description: "[ТЕСТ] Устанавливает имитируемое состояние датчика окна (true=открыто, false=закрыто).",
         parameters: [
              { name: "open", type: "boolean", description: "Новое состояние окна", required: true }

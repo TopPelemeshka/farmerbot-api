@@ -385,6 +385,13 @@ router.get('/:id/available-commands',
   deviceController.getDeviceAvailableCommands
 );
 
+// Маршрут: Получение списка полей данных устройства
+router.get('/:id/data-fields',
+  authorize(['admin', 'management', 'read_only']), // Доступно всем
+  validateUUID('id'),                             // Валидация ID
+  handleValidationErrors,                         // Обработка ошибок валидации
+  deviceController.getDeviceDataFields            // Новый контроллер
+);
 
 // Маршрут: получение последнего статуса устройства
 router.get('/:id/status',

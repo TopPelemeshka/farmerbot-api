@@ -138,7 +138,12 @@ const getStatusHandler = async (device, parameters, interfaceInfo) => {
 // --- Экспорт метаданных и обработчиков ---
 module.exports = {
   description: "Модуль для работы с официальной камерой Raspberry Pi, подключенной через CSI-интерфейс. Использует утилиты raspistill или libcamera-still.",
-
+  dataFields: [
+    { name: 'is_available', type: 'boolean', description: 'Доступность камеры (обнаружена и поддерживается)' },
+    { name: 'supported', type: 'boolean', description: 'Поддерживается ли камера системой (vcgencmd)' },
+    { name: 'detected', type: 'boolean', description: 'Обнаружена ли камера системой (vcgencmd)' },
+    { name: 'status', type: 'string', description: 'Текстовый статус камеры' }
+  ],
   commands: {
     getPhoto: {
       description: "Получает фотографию с камеры Raspberry Pi с использованием настроек из конфигурации интерфейса.",

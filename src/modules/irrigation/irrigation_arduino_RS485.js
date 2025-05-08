@@ -189,7 +189,16 @@ const getStatusHandler = async (device, parameters, interfaceInfo) => {
 // --- Экспорт метаданных и обработчиков ---
 module.exports = {
   description: "Модуль для управления системой полива на базе Arduino, подключенной через RS-485. Поддерживает включение/выключение, полив заданным объемом и запрос статуса (включая объемы).",
-
+  dataFields: [
+    { name: 'is_active', type: 'boolean', description: 'Состояние насоса (Вкл/Выкл)' }, // из getStatus
+    { name: 'pump_state', type: 'boolean', description: 'Состояние насоса (Вкл/Выкл, из ответа на команду)' }, // из ответа команды
+    { name: 'current_volume', type: 'number', description: 'Текущий объем в последнем цикле полива', unit: 'мл' },
+    { name: 'total_volume', type: 'number', description: 'Общий объем полива за все время', unit: 'мл' },
+    { name: 'daily_volume', type: 'number', description: 'Общий объем полива за сегодня', unit: 'мл' },
+    { name: 'last_volume', type: 'number', description: 'Объем последнего выполненного полива', unit: 'мл' },
+    { name: 'flow_rate', type: 'number', description: 'Производительность насоса (из настроек)', unit: 'мл/мин' },
+    { name: 'watering_volume', type: 'number', description: 'Заданный объем для команды waterVolume', unit: 'мл' } // из ответа waterVolume
+  ],
   commands: {
     turnOn: {
       description: "Включает насос системы полива.",

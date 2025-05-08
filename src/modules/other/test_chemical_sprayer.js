@@ -93,7 +93,11 @@ const getStatusHandler = async (device, parameters, interfaceInfo) => {
 // --- Экспорт метаданных и обработчиков ---
 module.exports = {
   description: "Модуль управления химическим распылителем v1. Поддерживает запуск распыления на заданное время и получение статуса.",
-
+  dataFields: [
+    { name: 'is_spraying', type: 'boolean', description: 'Распыляет ли в данный момент' },
+    { name: 'chemical_level_percent', type: 'number', description: 'Уровень химиката (имитация)', unit: '%' }
+    // Поля 'success' и 'message' из ответа команды не добавляем как dataFields для триггеров
+  ],
   commands: {
     startSpraying: {
       description: "Запускает распыление химиката на указанное время.",
@@ -103,11 +107,10 @@ module.exports = {
       ],
       handler: startSprayingHandler
     },
-    // Команда getStatus
     getStatus: {
       description: "Получает текущий статус распылителя (распыляет ли, уровень химиката).",
       parameters: [],
-      handler: getStatusHandler // Используем тот же обработчик
+      handler: getStatusHandler
     }
   }
 };

@@ -107,7 +107,10 @@ const getStatusHandler = async (device, parameters, interfaceInfo) => {
 // --- Экспорт метаданных и обработчиков ---
 module.exports = {
   description: "[Пример] Имитация управления реле через GPIO пин.",
-
+  dataFields: [
+    { name: 'is_active', type: 'boolean', description: 'Состояние реле (Вкл/Выкл)' },
+    { name: 'pin_state', type: 'number', description: 'Состояние GPIO пина (0/1)' }
+  ],
   commands: {
     turnOn: {
       description: "Включает реле (устанавливает пин в HIGH или LOW в зависимости от invert_logic).",

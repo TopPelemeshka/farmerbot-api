@@ -67,7 +67,14 @@ const getStatusHandler = async (device, parameters, interfaceInfo) => {
 // --- Экспорт метаданных и обработчиков ---
 module.exports = {
   description: "Базовый тестовый модуль для системы вентиляции. Имитирует включение/выключение, получение статуса и **генерирует уведомление о замене фильтра**.",
-
+  dataFields: [
+    { name: 'is_active', type: 'boolean', description: 'Состояние вентиляции (Вкл/Выкл)' },
+    { name: 'power', type: 'number', description: 'Текущая мощность вентиляции', unit: '%' },
+    { name: 'current_rpm', type: 'number', description: 'Текущие обороты вентилятора (расчетные)', unit: 'RPM' },
+    { name: 'max_rpm', type: 'number', description: 'Максимальные обороты вентилятора (из performance)', unit: 'RPM' },
+    { name: 'status', type: 'string', description: 'Текстовый статус (Active/Inactive)' },
+    { name: 'filter_status', type: 'string', description: 'Состояние фильтра (ok/replace_needed)' }
+  ],
   commands: {
     turnOn: {
       description: "Включает вентиляцию с заданной мощностью (имитация).",

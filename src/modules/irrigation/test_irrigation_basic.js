@@ -58,7 +58,12 @@ const getStatusHandler = async (device, parameters, interfaceInfo) => {
 // --- Экспорт метаданных и обработчиков ---
 module.exports = {
   description: "Базовый тестовый модуль для системы полива. Имитирует включение, выключение, полив заданным объемом и получение статуса.",
-
+  dataFields: [
+    { name: 'is_active', type: 'boolean', description: 'Состояние насоса (Вкл/Выкл)' },
+    { name: 'flow_rate', type: 'number', description: 'Производительность насоса (из настроек)', unit: 'мл/мин' },
+    { name: 'last_volume', type: 'number', description: 'Объем последнего полива (имитация)', unit: 'мл' },
+    { name: 'watering_volume', type: 'number', description: 'Заданный объем для команды waterVolume', unit: 'мл' }
+  ],
   commands: {
     turnOn: {
       description: "Включает систему полива (имитация).",

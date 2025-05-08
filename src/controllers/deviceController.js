@@ -144,6 +144,38 @@ async function validateCameraResolution(deviceData) {
 }
 
 /**
+ * Получение списка полей данных, которые может возвращать устройство.
+ */
+const getDeviceDataFields = async (req, res, next) => {
+  const { id } = req.params;
+  try {
+    const device = await Device.findByPk(id);
+    if (!device) {
+      logger.warn(`Запрос полей данных для несуществующего устройства: ID=${id}`);
+      return res.status(404).json({ message: 'Устройство не найдено.' });
+    }
+
+    const { type, module } = device;
+
+    // Получаем метаданные для конкретного модуля из загруженных данных
+    const moduleMeta = allModulesMetadata[type]?.[module];
+
+    if (!moduleMeta || !Array.isArray(moduleMeta.dataFields)) {
+      logger.warn(`Метаданные полей данных не найдены для модуля ${type}/${module} (устройство ID=${id})`);
+      // Возвращаем пустой массив, если поля не определены
+      return res.status(200).json([]);
+    }
+
+    logger.info(`Возвращаем поля данных (${moduleMeta.dataFields.length} шт.) для устройства ID=${id} (${type}/${module})`);
+    res.status(200).json(moduleMeta.dataFields);
+
+  } catch (error) {
+    logger.error(`Ошибка при получении полей данных для устройства ID=${id}: ${error.message}`);
+    next(error); // Передаем в центральный обработчик
+  }
+};
+
+/**
  * Создание нового устройства
  */
 const createDevice = async (req, res) => {
@@ -552,4 +584,5 @@ module.exports = {
   getAllModuleDefinitions,
   partiallyUpdateDevice,
   getDeviceById,
+  getDeviceDataFields,
 };

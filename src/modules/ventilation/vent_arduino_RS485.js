@@ -192,7 +192,13 @@ const getStatusHandler = async (device, parameters, interfaceInfo) => {
 // --- Экспорт метаданных и обработчиков ---
 module.exports = {
   description: "Модуль для управления системой вентиляции через RS-485. Поддерживает команды включения (1), выключения (0), установки мощности (Pxx) и запроса статуса (S).",
-
+  dataFields: [
+    { name: 'is_active', type: 'boolean', description: 'Состояние вентиляции (Вкл/Выкл)' }, // из getStatus
+    { name: 'state', type: 'boolean', description: 'Состояние вентиляции (Вкл/Выкл, из ответа команды)' }, // из ответа команды
+    { name: 'power', type: 'number', description: 'Текущая мощность вентиляции', unit: '%' },
+    { name: 'current_rpm', type: 'number', description: 'Текущие обороты (расчетные)', unit: 'RPM' },
+    { name: 'max_rpm', type: 'number', description: 'Максимальные обороты (из performance)', unit: 'RPM' }
+  ],
   commands: {
     turnOn: {
       description: "Включает вентиляцию. Можно указать мощность.",

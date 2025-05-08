@@ -177,7 +177,12 @@ const getStatusHandler = async (device, parameters, interfaceInfo) => {
 // --- Экспорт метаданных и обработчиков ---
 module.exports = {
   description: "Модуль для работы с датчиком температуры и влажности DHT (DHT11, DHT22), подключенным к Arduino по USB/COM-порту. Arduino должен отправлять JSON вида {'temperature': 25.5, 'humidity': 60.2} в ответ на команду 'GET_DATA\\n'.",
-
+  dataFields: [
+    { name: 'temperature', type: 'number', description: 'Температура воздуха', unit: '°C' },
+    { name: 'humidity', type: 'number', description: 'Относительная влажность воздуха', unit: '%' },
+    { name: 'is_available', type: 'boolean', description: 'Доступность датчика (из getStatus)' },
+    { name: 'status', type: 'string', description: 'Текстовый статус (из getStatus)' }
+  ],
   commands: {
     getData: {
       description: "Получает данные температуры и влажности с датчика DHT через Arduino.",

@@ -36,9 +36,9 @@ const loadModulesMetadata = () => {
             // Используем require для загрузки модуля
             const moduleExports = require(modulePath);
 
-            // Проверяем наличие необходимых полей
+            // Проверяем наличие обязательных полей description и commands
             if (moduleExports && typeof moduleExports.description === 'string' && typeof moduleExports.commands === 'object') {
-               // Сохраняем только метаданные (описание и команды), без обработчиков
+               // Сохраняем метаданные команд
                const commandsMeta = {};
                for (const cmdName in moduleExports.commands) {
                    if (moduleExports.commands.hasOwnProperty(cmdName)) {
@@ -49,13 +49,27 @@ const loadModulesMetadata = () => {
                    }
                }
 
+               // --- ДОБАВЛЕНО: Сохраняем метаданные полей данных ---
+               const dataFieldsMeta = Array.isArray(moduleExports.dataFields) ? moduleExports.dataFields : [];
+               // Простая валидация полей данных
+               const validatedDataFields = dataFieldsMeta.filter(field =>
+                    field && typeof field.name === 'string' && typeof field.description === 'string' && typeof field.type === 'string'
+               ).map(field => ({ // Оставляем только нужные поля
+                    name: field.name,
+                    description: field.description,
+                    type: field.type,
+                    unit: typeof field.unit === 'string' ? field.unit : undefined // Добавляем unit, если есть
+               }));
+               // --- КОНЕЦ ДОБАВЛЕНИЯ ---
+
                modulesMetadata[deviceType][moduleName] = {
                  description: moduleExports.description,
-                 commands: commandsMeta
+                 commands: commandsMeta,
+                 dataFields: validatedDataFields // Сохраняем проверенные поля данных
                };
                logger.debug(`Загружены метаданные модуля: ${deviceType}/${moduleName}`);
             } else {
-              logger.warn(`Модуль ${modulePath} не экспортирует метаданные в ожидаемом формате (description, commands).`);
+              logger.warn(`Модуль ${modulePath} не экспортирует description или commands в ожидаемом формате.`);
             }
           } catch (requireError) {
             logger.error(`Ошибка при загрузке модуля ${modulePath}: ${requireError.message}`);
@@ -72,12 +86,7 @@ const loadModulesMetadata = () => {
   return modulesMetadata;
 };
 
-/**
- * Загружает обработчики команд для конкретного модуля.
- * @param {string} deviceType - Тип устройства (e.g., 'lamp').
- * @param {string} moduleName - Имя модуля (e.g., 'test_lamp_basic').
- * @returns {Object|null} - Объект с командами и их обработчиками или null, если модуль не найден.
- */
+// Функция loadModuleHandlers и экспорт остаются без изменений для этой задачи
 const loadModuleHandlers = (deviceType, moduleName) => {
     const modulePath = path.join(__dirname, `../modules/${deviceType}/${moduleName}.js`);
     if (!fs.existsSync(modulePath)) {
@@ -86,7 +95,6 @@ const loadModuleHandlers = (deviceType, moduleName) => {
     }
     try {
         const moduleExports = require(modulePath);
-        // Возвращаем только объект commands, содержащий обработчики
         return moduleExports.commands || null;
     } catch (error) {
         logger.error(`Ошибка при загрузке обработчиков модуля ${modulePath}: ${error.message}`);
@@ -94,11 +102,8 @@ const loadModuleHandlers = (deviceType, moduleName) => {
     }
 };
 
-
-// Загружаем метаданные один раз при старте
 const allModulesMetadata = loadModulesMetadata();
 
-// Функция для получения имен модулей (старая функциональность для совместимости)
 const loadAllowedModules = () => {
     const allowed = {};
     for (const type in allModulesMetadata) {
@@ -107,9 +112,8 @@ const loadAllowedModules = () => {
     return allowed;
 };
 
-
 module.exports = {
-    loadAllowedModules, // Оставляем для совместимости
+    loadAllowedModules,
     allModulesMetadata,
     loadModuleHandlers
 };

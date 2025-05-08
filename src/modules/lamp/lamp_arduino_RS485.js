@@ -192,7 +192,13 @@ const getStatusHandler = async (device, parameters, interfaceInfo) => {
 // --- Экспорт метаданных и обработчиков ---
 module.exports = {
   description: "Модуль для управления лампой через RS-485. Поддерживает команды включения (1), выключения (0), установки мощности (Pxx) и запроса статуса (S).",
-
+  dataFields: [
+    { name: 'is_active', type: 'boolean', description: 'Состояние лампы (Вкл/Выкл)' }, // из getStatus
+    { name: 'state', type: 'boolean', description: 'Состояние лампы (Вкл/Выкл, из ответа команды)' }, // из ответа команды
+    { name: 'power', type: 'number', description: 'Текущая мощность лампы', unit: '%' },
+    { name: 'current_brightness', type: 'number', description: 'Текущая яркость (расчетная)', unit: 'лм' }, // или другая единица
+    { name: 'max_brightness', type: 'number', description: 'Максимальная яркость (из performance)', unit: 'лм' }
+  ],
   commands: {
     turnOn: {
       description: "Включает лампу. Можно указать мощность.",

@@ -138,7 +138,10 @@ const getStatusHandler = async (device, parameters, interfaceInfo) => {
 // --- Экспорт метаданных и обработчиков ---
 module.exports = {
   description: "[Пример] Имитация управления приводом форточки (тип 'other').",
-
+  dataFields: [
+    { name: 'position_percent', type: 'number', description: 'Положение форточки', unit: '%' },
+    { name: 'status', type: 'string', description: 'Текущее состояние (closed, opening, open, closing, stopped)' }
+  ],
   commands: {
     openWindow: {
       description: "Начинает открытие форточки.",
@@ -160,6 +163,5 @@ module.exports = {
       parameters: [],
       handler: getStatusHandler
     }
-    // Можно добавить команду setPosition { position: 50 } для установки конкретного положения
   }
 };

@@ -27,7 +27,12 @@ const getStatusHandler = async (device, parameters, interfaceInfo) => {
 // --- Экспорт метаданных и обработчиков ---
 module.exports = {
   description: "Тестовый модуль для сенсора почвы. Имитирует получение данных pH и влажности почвы, а также статуса.",
-
+  dataFields: [
+    { name: 'soil_ph', type: 'number', description: 'Кислотность почвы (pH)' },
+    { name: 'soil_moisture', type: 'number', description: 'Влажность почвы', unit: '%' },
+    { name: 'is_available', type: 'boolean', description: 'Доступность датчика (из getStatus)' },
+    { name: 'status', type: 'string', description: 'Текстовый статус (из getStatus)' }
+  ],
   commands: {
     getData: {
       description: "Получает смоделированные данные с сенсора почвы (pH, влажность).",

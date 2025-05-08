@@ -72,7 +72,11 @@ const getStatusHandler = async (device, parameters, interfaceInfo) => {
 // --- Экспорт метаданных и обработчиков ---
 module.exports = {
   description: "[Пример] Имитация датчика освещенности, подключенного через COM-порт.",
-
+  dataFields: [
+    { name: 'light_intensity', type: 'number', description: 'Освещенность', unit: 'lux' }, // Указываем единицу
+    { name: 'is_available', type: 'boolean', description: 'Доступность датчика (из getStatus)' },
+    { name: 'status', type: 'string', description: 'Текстовый статус (из getStatus)' }
+  ],
   commands: {
     getData: {
       description: "Получает имитированные данные освещенности с COM-датчика.",
