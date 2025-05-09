@@ -5,67 +5,48 @@ const logger = require('../utils/logger');
 const { v4: uuidv4 } = require('uuid');
 
 // Вспомогательная функция для валидации структуры (можно расширить)
-const validateScenarioStructure = (scenarioData) => {
+const validateBaseScenarioStructure = (scenarioData) => {
   const errors = [];
-  if (!scenarioData) return ['Отсутствуют данные сценария'];
+  if (!scenarioData) {
+      errors.push('Отсутствуют данные сценария');
+      return errors; // Если нет данных, дальше не проверяем
+  }
   if (!scenarioData.name) errors.push('Отсутствует обязательное поле: name');
   if (scenarioData.is_active !== undefined && typeof scenarioData.is_active !== 'boolean') errors.push('Поле is_active должно быть булевым');
-  if (!scenarioData.trigger_conditions) errors.push('Отсутствует обязательное поле: trigger_conditions');
-  if (!scenarioData.action_sequence) errors.push('Отсутствует обязательное поле: action_sequence');
-
-  // Простая проверка trigger_conditions (можно добавить рекурсивную)
-  if (scenarioData.trigger_conditions) {
-    if (scenarioData.trigger_conditions.operator && !Array.isArray(scenarioData.trigger_conditions.conditions)) {
-      errors.push('trigger_conditions с operator должен содержать массив conditions');
-    } else if (!scenarioData.trigger_conditions.operator && !scenarioData.trigger_conditions.type) {
-       errors.push('trigger_conditions должен содержать operator и conditions, либо поле type');
-    }
-    // TODO: Добавить рекурсивную валидацию условий
+  
+  // Проверка наличия trigger_conditions и action_sequence как объектов/массивов
+  if (scenarioData.trigger_conditions === undefined || scenarioData.trigger_conditions === null || typeof scenarioData.trigger_conditions !== 'object') {
+      errors.push('Отсутствует или некорректный формат обязательного поля: trigger_conditions (должен быть объектом).');
   }
-
-  // Простая проверка action_sequence (можно добавить рекурсивную)
-  if (scenarioData.action_sequence) {
-    if (!Array.isArray(scenarioData.action_sequence) || scenarioData.action_sequence.length === 0) {
-      errors.push('action_sequence должен быть непустым массивом');
-    } else {
+  if (!scenarioData.action_sequence || !Array.isArray(scenarioData.action_sequence)) { // action_sequence должен быть массивом
+      errors.push('Отсутствует или некорректный формат обязательного поля: action_sequence (должен быть массивом).');
+  } else if (scenarioData.action_sequence.length === 0) {
+      errors.push('action_sequence не может быть пустым.');
+  } else {
+      // Валидация action_sequence остается, так как она специфична для действий
       scenarioData.action_sequence.forEach((action, index) => {
-        if (!action.type) errors.push(`Действие ${index + 1}: отсутствует поле type`);
-        if (action.type === 'command' && (!action.device_id || !action.command_type)) {
-          errors.push(`Действие command ${index + 1}: отсутствуют device_id или command_type`);
-        }
-        if (action.type === 'delay' && typeof action.duration_seconds !== 'number') {
-          errors.push(`Действие delay ${index + 1}: отсутствует или некорректно поле duration_seconds`);
-        }
-      });
-    }
+        if (!action || typeof action !== 'object' || !action.type) {
+          errors.push(`Действие ${index + 1} в action_sequence не имеет поля type.`);
+        } else if (action.type === 'command') {
+             if (!action.device_id || typeof action.device_id !== 'string') {
+                  errors.push(`Действие command ${index + 1}: отсутствует или неверный device_id.`);
+             }
+             if (!action.command_type || typeof action.command_type !== 'string') {
+                  errors.push(`Действие command ${index + 1}: отсутствует или неверный command_type.`);
+             }
+             if (action.parameters !== undefined && (typeof action.parameters !== 'object' || action.parameters === null)) {
+                  errors.push(`Действие command ${index + 1}: parameters должен быть объектом (или отсутствовать).`);
+             }
+          } else if (action.type === 'delay') {
+             if (typeof action.duration_seconds !== 'number' || action.duration_seconds <= 0) {
+                 errors.push(`Действие delay ${index + 1}: duration_seconds должен быть положительным числом.`);
+             }
+          } else {
+              errors.push(`Действие ${index + 1}: неизвестный тип действия "${action.type}". Допустимые типы: command, delay.`);
+          }
+        });
   }
   return errors;
-};
-
-// Создание нового сценария
-const createScenario = async (req, res) => {
-  try {
-    const scenarioData = req.body;
-    const validationErrors = validateScenarioStructure(scenarioData);
-    if (validationErrors.length > 0) {
-      logger.warn(`Ошибка валидации при создании сценария: ${validationErrors.join('; ')}`);
-      return res.status(400).json({ message: 'Ошибка валидации данных сценария.', errors: validationErrors });
-    }
-
-    const scenario = await Scenario.create({
-      id: uuidv4(), // Генерируем ID здесь
-      ...scenarioData,
-      execution_status: 'idle', // Устанавливаем начальный статус
-      current_action_index: 0,  // Начинаем с первого действия
-      resume_at: null,          // Нет запланированного возобновления
-      error_message: null,      // Нет ошибок
-    });
-    logger.info(`Создан новый сценарий: ID=${scenario.id}, Name=${scenario.name}`);
-    res.status(201).json(scenario);
-  } catch (error) {
-    logger.error(`Ошибка при создании сценария: ${error.message}`, error.stack);
-    res.status(500).json({ message: 'Внутренняя ошибка сервера при создании сценария.' });
-  }
 };
 
 // Получение списка всех сценариев
@@ -113,8 +94,43 @@ const getScenarioById = async (req, res) => {
   }
 };
 
+// Создание нового сценария
+const createScenario = async (req, res, next) => { // Добавляем next
+  try {
+    const scenarioData = req.body;
+    // Используем обновленный базовый валидатор
+    const validationErrors = validateBaseScenarioStructure(scenarioData); 
+    if (validationErrors.length > 0) {
+      logger.warn(`Ошибка базовой валидации при создании сценария: ${validationErrors.join('; ')}`);
+      return res.status(400).json({ message: 'Ошибка валидации данных сценария.', errors: validationErrors });
+    }
+
+    // Детальная валидация trigger_conditions и action_sequence будет выполнена на уровне модели Sequelize
+    const scenario = await Scenario.create({
+      id: uuidv4(),
+      ...scenarioData,
+      execution_status: 'idle',
+      current_action_index: 0,
+      resume_at: null,
+      error_message: null,
+    });
+    logger.info(`Создан новый сценарий: ID=${scenario.id}, Name=${scenario.name}`);
+    res.status(201).json(scenario);
+  } catch (error) {
+    // Ошибки от Sequelize (включая кастомный валидатор trigger_conditions) будут пойманы здесь
+    if (error.name === 'SequelizeValidationError') {
+        const modelErrors = error.errors.map(e => e.message);
+        logger.warn(`Ошибка Sequelize валидации при создании сценария: ${modelErrors.join('; ')}`, { originalError: error });
+        return res.status(400).json({ message: 'Ошибка валидации данных сценария.', errors: modelErrors });
+    }
+    logger.error(`Ошибка при создании сценария: ${error.message}`, error.stack);
+    // Передаем в централизованный обработчик
+    next(error); 
+  }
+};
+
 // Полное обновление сценария
-const updateScenario = async (req, res) => {
+const updateScenario = async (req, res, next) => { // Добавляем next
   try {
     const { id } = req.params;
     const scenarioData = req.body;
@@ -125,13 +141,14 @@ const updateScenario = async (req, res) => {
       return res.status(404).json({ message: 'Сценарий не найден.' });
     }
 
-    const validationErrors = validateScenarioStructure(scenarioData);
+    // Используем обновленный базовый валидатор
+    const validationErrors = validateBaseScenarioStructure(scenarioData);
     if (validationErrors.length > 0) {
-      logger.warn(`Ошибка валидации при обновлении сценария ID=${id}: ${validationErrors.join('; ')}`);
+      logger.warn(`Ошибка базовой валидации при обновлении сценария ID=${id}: ${validationErrors.join('; ')}`);
       return res.status(400).json({ message: 'Ошибка валидации данных сценария.', errors: validationErrors });
     }
 
-    // Сбрасываем статус при обновлении, чтобы движок перепроверил
+    // Детальная валидация trigger_conditions и action_sequence будет выполнена на уровне модели Sequelize при .update()
     scenarioData.execution_status = 'idle';
     scenarioData.current_action_index = 0;
     scenarioData.resume_at = null;
@@ -141,13 +158,18 @@ const updateScenario = async (req, res) => {
     logger.info(`Сценарий обновлен: ID=${id}`);
     res.status(200).json(scenario);
   } catch (error) {
+    if (error.name === 'SequelizeValidationError') {
+        const modelErrors = error.errors.map(e => e.message);
+        logger.warn(`Ошибка Sequelize валидации при обновлении сценария ID=${req.params.id}: ${modelErrors.join('; ')}`, { originalError: error });
+        return res.status(400).json({ message: 'Ошибка валидации данных сценария.', errors: modelErrors });
+    }
     logger.error(`Ошибка при обновлении сценария ID=${req.params.id}: ${error.message}`, error.stack);
-    res.status(500).json({ message: 'Внутренняя ошибка сервера при обновлении сценария.' });
+    next(error);
   }
 };
 
 // Частичное обновление сценария
-const partiallyUpdateScenario = async (req, res) => {
+const partiallyUpdateScenario = async (req, res, next) => { // Добавляем next
   try {
     const { id } = req.params;
     const updates = req.body;
@@ -158,7 +180,6 @@ const partiallyUpdateScenario = async (req, res) => {
       return res.status(404).json({ message: 'Сценарий не найден.' });
     }
 
-    // Запрещаем обновление некоторых полей через PATCH
     const forbiddenUpdates = ['id', 'createdAt', 'updatedAt', 'last_triggered_at', 'last_executed_at', 'execution_status', 'error_message', 'resume_at', 'current_action_index'];
     for (const key of forbiddenUpdates) {
       if (updates.hasOwnProperty(key)) {
@@ -167,18 +188,15 @@ const partiallyUpdateScenario = async (req, res) => {
       }
     }
 
-    // Валидация обновляемых полей (если нужно)
-    // Например, если обновляются conditions или actions, их нужно валидировать
-    if (updates.trigger_conditions || updates.action_sequence) {
-        const tempScenarioData = { ...scenario.toJSON(), ...updates }; // Создаем временный объект для валидации
-        const validationErrors = validateScenarioStructure(tempScenarioData);
-         if (validationErrors.length > 0) {
-           logger.warn(`Ошибка валидации при частичном обновлении сценария ID=${id}: ${validationErrors.join('; ')}`);
-           return res.status(400).json({ message: 'Ошибка валидации данных сценария.', errors: validationErrors });
-         }
+    // Базовая валидация обновляемых полей
+    if (updates.hasOwnProperty('name') && (updates.name === null || updates.name === '')) {
+        return res.status(400).json({ message: 'Ошибка валидации данных сценария.', errors: ['Имя сценария не может быть пустым.'] });
     }
-
-    // Если обновляется is_active, сбрасываем статус выполнения
+    if (updates.hasOwnProperty('is_active') && typeof updates.is_active !== 'boolean') {
+        return res.status(400).json({ message: 'Ошибка валидации данных сценария.', errors: ['Поле is_active должно быть булевым.'] });
+    }
+    // Если обновляются trigger_conditions или action_sequence, они будут провалидированы моделью
+    
     if (updates.hasOwnProperty('is_active')) {
        updates.execution_status = 'idle';
        updates.current_action_index = 0;
@@ -186,13 +204,17 @@ const partiallyUpdateScenario = async (req, res) => {
        updates.error_message = null;
     }
 
-
     await scenario.update(updates);
     logger.info(`Сценарий частично обновлен: ID=${id}`);
     res.status(200).json(scenario);
   } catch (error) {
+     if (error.name === 'SequelizeValidationError') {
+        const modelErrors = error.errors.map(e => e.message);
+        logger.warn(`Ошибка Sequelize валидации при частичном обновлении сценария ID=${req.params.id}: ${modelErrors.join('; ')}`, { originalError: error });
+        return res.status(400).json({ message: 'Ошибка валидации данных сценария.', errors: modelErrors });
+    }
     logger.error(`Ошибка при частичном обновлении сценария ID=${req.params.id}: ${error.message}`, error.stack);
-    res.status(500).json({ message: 'Внутренняя ошибка сервера при обновлении сценария.' });
+    next(error);
   }
 };
 

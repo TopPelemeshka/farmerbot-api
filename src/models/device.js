@@ -68,6 +68,24 @@ const Device = sequelize.define('Device', {
       },
     },
   },
+  status_poll_interval_minutes: {
+    type: DataTypes.INTEGER,
+    allowNull: true,
+    defaultValue: null, // null означает использование глобального интервала
+    validate: {
+      min: 1 // Минимальный интервал - 1 минута
+    },
+    comment: 'Интервал опроса статуса (getStatus) в минутах. null - использовать глобальный.'
+  },
+  data_poll_interval_minutes: {
+    type: DataTypes.INTEGER,
+    allowNull: true,
+    defaultValue: null, // null означает использование глобального интервала
+    validate: {
+      min: 1 // Минимальный интервал - 1 минута
+    },
+    comment: 'Интервал опроса данных (getData для сенсоров) в минутах. null - использовать глобальный.'
+  },
 }, {
   tableName: 'devices',
   timestamps: true,

@@ -2,6 +2,7 @@
 
 const cron = require('node-cron');
 const Schedule = require('./models/schedule');
+const { Op } = require('sequelize');
 const Device = require('./models/device');
 const ApiKey = require('./models/apiKey');
 const { sendCommand } = require('./producers/sendCommand');
@@ -11,8 +12,74 @@ const logger = require('./utils/logger');
 const commandsConfig = require('./config/commands');
 const diskSpaceManager = require('./utils/diskSpaceManager');
 const { createNotification } = require('./services/notificationService');
+const configLoader = require('./utils/configLoader');
 
 const API_KEY_EXPIRATION_DAYS = 360; // Дней до "устаревания" ключа
+
+// Карта типов операций для поиска в истории
+const deviceTypeToOperationTypeMap = {
+  sensor: 'sensor', camera: 'camera', lamp: 'lamps', irrigation: 'irrigation',
+  ventilation: 'ventilation', manipulator: 'manipulator', other: 'other'
+};
+
+/**
+ * Проверяет, нужно ли выполнить опрос для устройства.
+ * @param {Device} device - Экземпляр модели Device.
+ * @param {'status' | 'data'} pollType - Тип опроса ('status' или 'data').
+ * @returns {Promise<boolean>} - true, если опрос требуется.
+ */
+async function shouldPoll(device, pollType) {
+  const now = Date.now();
+  let intervalMinutes = null;
+  let lastPollTimestamp = null;
+  const engineConfig = configLoader.loadConfig('engine'); // Загружаем актуальный конфиг
+
+  if (pollType === 'status') {
+    intervalMinutes = device.status_poll_interval_minutes ?? (engineConfig.globalStatusPollIntervalMinutes || 30);
+    const lastOp = await OperationHistory.findOne({
+         where: { device_id: device.id, status_data: { [Op.ne]: null } },
+         order: [['timestamp', 'DESC']],
+         attributes: ['timestamp']
+    });
+    lastPollTimestamp = lastOp?.timestamp;
+    logger.debug(`[PollCheck][Status] ID=${device.id}: Interval=${intervalMinutes}m. Last poll=${lastPollTimestamp ? lastPollTimestamp.toISOString() : 'never'}`);
+
+  } else if (pollType === 'data' && device.type === 'sensor') {
+    intervalMinutes = device.data_poll_interval_minutes ?? (engineConfig.globalDataPollIntervalMinutes || 5);
+    const lastOp = await OperationHistory.findOne({
+         where: { device_id: device.id, operation_type: 'sensor', success: true },
+         order: [['timestamp', 'DESC']],
+         attributes: ['timestamp']
+    });
+    lastPollTimestamp = lastOp?.timestamp;
+     logger.debug(`[PollCheck][Data] ID=${device.id}: Interval=${intervalMinutes}m. Last poll=${lastPollTimestamp ? lastPollTimestamp.toISOString() : 'never'}`);
+  } else {
+    return false; // Не тот тип опроса или не сенсор для data
+  }
+
+  if (intervalMinutes === null || intervalMinutes <= 0) {
+      logger.warn(`[PollCheck][${pollType}] ID=${device.id}: Некорректный интервал (${intervalMinutes}). Опрос не будет выполнен.`);
+      return false; // Если интервал некорректен (например, 0 или отрицательный), не опрашиваем
+  }
+
+
+  if (!lastPollTimestamp) {
+     logger.debug(`[PollCheck][${pollType}] ID=${device.id}: Первая проверка, нужно опросить.`);
+    return true;
+  }
+
+  const intervalMs = intervalMinutes * 60 * 1000;
+  const timeSinceLastPoll = now - new Date(lastPollTimestamp).getTime();
+  const result = timeSinceLastPoll >= intervalMs;
+
+  if (result) {
+      logger.debug(`[PollCheck][${pollType}] ID=${device.id}: Интервал ${intervalMinutes} мин пройден (${Math.round(timeSinceLastPoll/60000)} мин). Нужно опросить.`);
+  } else {
+      logger.debug(`[PollCheck][${pollType}] ID=${device.id}: Интервал ${intervalMinutes} мин НЕ пройден (${Math.round(timeSinceLastPoll/60000)} мин). Пропуск.`);
+  }
+  return result;
+}
+
 
 // Функция для запуска планировщика
 const startScheduler = async () => {
@@ -89,81 +156,6 @@ const startScheduler = async () => {
           parameters: {},
         });
       }
-    }
-  });
-
-
-  cron.schedule('*/5 * * * * *', async () => { // Каждые 5 секунд для сенсоров, вместо стандартной 1 минуты
-    //logger.info('sensor_periodic cron task triggered.');
-    try {
-      const schedules = await Schedule.findAll({
-        where: { schedule_type: 'sensor_periodic' },
-      });
-
-      //logger.info(`Найдено ${schedules.length} расписаний типа 'sensor_periodic'.`);
-
-      const now = new Date();
-
-      for (const schedule of schedules) {
-        const device = await Device.findByPk(schedule.device_id);
-        if (!device) {
-          logger.warn(`Устройство с ID=${schedule.device_id} не найдено.`);
-          continue;
-        }
-        if (!device.is_active) {
-          logger.warn(`Устройство с ID=${device.id} не активно.`);
-          continue;
-        }
-        if (device.type !== 'sensor') {
-          logger.warn(`Устройство с ID=${device.id} не является сенсором.`);
-          continue;
-        }
-
-        const intervalInSeconds = schedule.interval;
-        if (!intervalInSeconds || intervalInSeconds <= 0) {
-          logger.warn(`Некорректный интервал для расписания ID=${schedule.id}.`);
-          continue;
-        }
-
-        // Получение последней успешной операции сбора данных
-        const lastSensorOperation = await OperationHistory.findOne({
-          where: {
-            device_id: device.id,
-            operation_type: 'sensor',
-            success: true,
-          },
-          order: [['timestamp', 'DESC']],
-        });
-
-        let lastTime = lastSensorOperation ? lastSensorOperation.timestamp : null;
-
-        if (!lastTime) {
-          logger.info(`Отправка команды 'getData' для устройства ID=${device.id}, т.к. нет предыдущих операций.`);
-          await sendCommand({
-            device_id: device.id,
-            command_type: 'getData',
-            parameters: {},
-          });
-          logger.info(`Команда 'getData' отправлена для устройства ID=${device.id}`);
-        } else {
-          const diffMs = now.getTime() - lastTime.getTime();
-          const diffSec = diffMs / 1000;
-          logger.info(`Интервал для устройства ID=${device.id}: прошло ${diffSec.toFixed(2)} секунд.`);
-          if (diffSec >= intervalInSeconds) {
-            logger.info(`Отправка команды 'getData' для устройства ID=${device.id}, интервал прошёл.`);
-            await sendCommand({
-              device_id: device.id,
-              command_type: 'getData',
-              parameters: {},
-            });
-            logger.info(`Команда 'getData' отправлена для устройства ID=${device.id}`);
-          } else {
-            logger.info(`Интервал для устройства ID=${device.id} ещё не прошёл (${diffSec.toFixed(2)} < ${intervalInSeconds}).`);
-          }
-        }
-      }
-    } catch (error) {
-      logger.error(`Ошибка в sensor_periodic cron task: ${error.message}`);
     }
   });
   
@@ -268,6 +260,53 @@ const startScheduler = async () => {
       }
     }
   });
+
+    // --- НОВЫЙ ПЛАНИРОВЩИК ОПРОСА ДАННЫХ (ДЛЯ СЕНСОРОВ) ---
+  // Проверяем каждые 10 секунд
+  cron.schedule('*/10 * * * * *', async () => {
+    logger.debug('[Scheduler][DataPoll] Запуск проверки опроса данных сенсоров...');
+    try {
+      const sensorDevices = await Device.findAll({ where: { is_active: true, type: 'sensor' } });
+      if (sensorDevices.length === 0) return;
+
+      for (const device of sensorDevices) {
+        if (await shouldPoll(device, 'data')) {
+           logger.info(`[Scheduler][DataPoll] Отправка getData для сенсора ID=${device.id}`);
+           sendCommand({ device_id: device.id, command_type: 'getData', parameters: {} })
+             .catch(err => logger.error(`[Scheduler][DataPoll] Ошибка отправки getData для ${device.id}: ${err.message}`));
+           await new Promise(resolve => setTimeout(resolve, 100)); // Пауза
+        }
+      }
+    } catch (error) {
+       logger.error(`[Scheduler][DataPoll] Ошибка: ${error.message}`);
+       await createNotification('system', 'error', `Ошибка при опросе данных сенсоров: ${error.message}`);
+    }
+    logger.debug('[Scheduler][DataPoll] Проверка опроса данных сенсоров завершена.');
+  });
+
+  // --- НОВЫЙ ПЛАНИРОВЩИК ОПРОСА СТАТУСОВ (ДЛЯ ВСЕХ УСТРОЙСТВ) ---
+  // Проверяем каждые 15 секунд
+  cron.schedule('*/15 * * * * *', async () => {
+    logger.debug('[Scheduler][StatusPoll] Запуск проверки опроса статусов...');
+    try {
+      const allActiveDevices = await Device.findAll({ where: { is_active: true } });
+      if (allActiveDevices.length === 0) return;
+
+      for (const device of allActiveDevices) {
+        if (await shouldPoll(device, 'status')) {
+           logger.info(`[Scheduler][StatusPoll] Отправка getStatus для ID=${device.id}, Type=${device.type}`);
+           sendCommand({ device_id: device.id, command_type: 'getStatus', parameters: {} })
+             .catch(err => logger.error(`[Scheduler][StatusPoll] Ошибка отправки getStatus для ${device.id}: ${err.message}`));
+           await new Promise(resolve => setTimeout(resolve, 100)); // Пауза
+        }
+      }
+    } catch (error) {
+       logger.error(`[Scheduler][StatusPoll] Ошибка: ${error.message}`);
+       await createNotification('system', 'error', `Ошибка при опросе статусов: ${error.message}`);
+    }
+     logger.debug('[Scheduler][StatusPoll] Проверка опроса статусов завершена.');
+  });
+
 
   // Планировщик проверки свободного места на диске (каждый час)
   cron.schedule('0 * * * *', async () => {

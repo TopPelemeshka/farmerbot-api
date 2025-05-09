@@ -223,6 +223,7 @@ const createDevice = async (req, res) => {
       }
     }
     
+
     // Валидация конфигурации интерфейса
     let validationErrors = []; // Инициализируем пустой массив
     if (req.body.interface_type && interfacesConfig.validateInterfaceConfig) { // Используем req.body.interface_type
@@ -245,9 +246,18 @@ const createDevice = async (req, res) => {
         });
       }
     }
+
+    // Читаем новые поля из body
+    const { status_poll_interval_minutes, data_poll_interval_minutes, ...otherDeviceData } = req.body;
+
     
-    // Создание устройства
-    const device = await Device.create(req.body);
+    // Создаем устройство, включая новые поля
+    const device = await Device.create({
+      ...otherDeviceData,
+      status_poll_interval_minutes: status_poll_interval_minutes !== undefined ? status_poll_interval_minutes : null, // null по умолчанию
+      data_poll_interval_minutes: data_poll_interval_minutes !== undefined ? data_poll_interval_minutes : null, // null по умолчанию
+    });
+
     logger.info(`Добавлено новое устройство: ID=${device.id}, Name=${device.name}, Interface=${device.interface_type}`);
     res.status(201).json(device);
   } catch (error) {
@@ -268,7 +278,17 @@ const createDevice = async (req, res) => {
  */
 const partiallyUpdateDevice = async (req, res) => {
   const { id } = req.params;
-  const updates = req.body;
+  const { status_poll_interval_minutes, data_poll_interval_minutes, ...otherUpdates } = req.body;
+  const updates = { ...otherUpdates }; // Копируем остальные обновления
+
+  // Явно добавляем новые поля, если они есть в запросе,
+  // позволяя установить их в null
+  if (req.body.hasOwnProperty('status_poll_interval_minutes')) {
+    updates.status_poll_interval_minutes = status_poll_interval_minutes;
+  }
+  if (req.body.hasOwnProperty('data_poll_interval_minutes')) {
+      updates.data_poll_interval_minutes = data_poll_interval_minutes;
+  }
 
   // Запрещаем изменять type и module (на случай, если валидация не сработала)
   delete updates.type;

@@ -1,21 +1,30 @@
 // src/modules/lamp/test_lamp_basic.js
 const logger = require('../../utils/logger');
 
-let lampState = { // Состояние для имитации getStatus
+let lampState = {
     is_active: false,
     power: 0
 };
 
-// --- Обработчики команд ---
-
 const turnOnHandler = async (device, parameters, interfaceInfo) => {
-  const power = parameters?.power ?? 100;
+  // --- ДОБАВЛЕНА ВАЛИДАЦИЯ ---
+  let power = parameters?.power;
+  if (power === undefined || power === null) {
+    power = 100; // Значение по умолчанию, если не передано
+  } else if (typeof power !== 'number' || isNaN(power) || power < 0 || power > 100) {
+    const errorMsg = `Некорректное значение мощности: ${power}. Ожидается число от 0 до 100.`;
+    logger.error(`[LAMP_TEST_BASIC] ${errorMsg}`);
+    throw new Error(errorMsg); // Выбрасываем ошибку, чтобы commandConsumer ее поймал
+  }
+  // --- КОНЕЦ ВАЛИДАЦИИ ---
+
   logger.info(`[LAMP_TEST_BASIC] Лампа ${device.id} включается с мощностью ${power}% через интерфейс ${interfaceInfo.type}.`);
   lampState.is_active = true;
   lampState.power = power;
   return { success: true, state: { ...lampState } };
 };
 
+// ... (turnOffHandler и getStatusHandler без изменений) ...
 const turnOffHandler = async (device, parameters, interfaceInfo) => {
   logger.info(`[LAMP_TEST_BASIC] Лампа ${device.id} выключается через интерфейс ${interfaceInfo.type}.`);
   lampState.is_active = false;
@@ -33,7 +42,6 @@ const getStatusHandler = async (device, parameters, interfaceInfo) => {
     };
 };
 
-// --- Экспорт метаданных и обработчиков ---
 module.exports = {
   description: "Базовый тестовый модуль для лампы. Имитирует включение/выключение с заданной мощностью и получение статуса.",
   dataFields: [

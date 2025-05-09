@@ -83,14 +83,11 @@ router.post('/',
       }
       return true;
     }),
+        // --- ДОБАВЛЯЕМ ВАЛИДАТОРЫ ДЛЯ НОВЫХ ПОЛЕЙ ---
+        body('status_poll_interval_minutes').optional({ nullable: true }).isInt({ min: 1 }).withMessage('Интервал опроса статуса должен быть целым числом >= 1.'),
+        body('data_poll_interval_minutes').optional({ nullable: true }).isInt({ min: 1 }).withMessage('Интервал опроса данных должен быть целым числом >= 1.'),
   ],
-  async (req, res, next) => {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({ errors: errors.array() });
-    }
-    next();
-  },
+  handleValidationErrors,
   deviceController.createDevice
 );
 
@@ -234,7 +231,9 @@ router.patch('/:id',
     body('performance').optional({ nullable: true }).isFloat({ gt: 0 }).withMessage('Производительность должна быть положительным числом.'),
     // Запрещаем изменять тип и модуль через PATCH
     body('type').not().exists().withMessage('Тип устройства изменять нельзя.'),
-    body('module').not().exists().withMessage('Модуль устройства изменять нельзя.')
+    body('module').not().exists().withMessage('Модуль устройства изменять нельзя.'),
+    body('status_poll_interval_minutes').optional({ nullable: true }).isInt({ min: 1 }).withMessage('Интервал опроса статуса должен быть целым числом >= 1.'),
+    body('data_poll_interval_minutes').optional({ nullable: true }).isInt({ min: 1 }).withMessage('Интервал опроса данных должен быть целым числом >= 1.'),
   ],
   handleValidationErrors, // Обработчик ошибок валидации
   deviceController.partiallyUpdateDevice // Новая функция контроллера
@@ -317,7 +316,7 @@ router.post('/:id/schedules',
   authorize(['admin', 'management']), // Только admin и management могут управлять расписаниями
   [
     validateUUID('id'),
-    body('schedule_type').isIn(['interval', 'range', 'custom_times', 'periodic', 'sensor_periodic']).withMessage('Недопустимый тип расписания.'),
+    body('schedule_type').isIn(['interval', 'range', 'custom_times', 'periodic']).withMessage('Недопустимый тип расписания.'),
     body('interval').optional().isInt({ gt: 0 }).withMessage('Интервал должен быть положительным целым числом (для sensor_periodic это секунды, для periodic — минуты).'),
     body('time_ranges').optional().isArray().withMessage('time_ranges должен быть массивом.'),
     body('time_ranges.*.range').optional().matches(/^\d{2}:\d{2}-\d{2}:\d{2}$/).withMessage('range должен быть в формате "HH:MM-HH:MM".'),
@@ -327,13 +326,7 @@ router.post('/:id/schedules',
     body('custom_times.*.volume').optional().isFloat({ gt: 0 }).withMessage('volume должен быть положительным числом.'),
     body('volume').optional().isFloat({ gt: 0 }).withMessage('volume должен быть положительным числом.'),
   ],
-  async (req, res, next) => {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({ errors: errors.array() });
-    }
-    next();
-  },
+  handleValidationErrors,
   scheduleController.createSchedule
 );
 

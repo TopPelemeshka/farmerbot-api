@@ -25,27 +25,6 @@ const createSchedule = async (req, res) => {
       return res.status(404).json({ message: 'Устройство не найдено.' });
     }
 
-    // Если это сенсор, разрешаем только sensor_periodic
-    if (device.type === 'sensor') {
-      if (schedule_type !== 'sensor_periodic') {
-        logger.warn(`Неверный тип расписания для сенсора ID=${id}: ${schedule_type}`);
-        return res.status(400).json({
-          message: 'Для сенсора допускается только тип расписания "sensor_periodic".'
-        });
-      }
-
-      // Проверяем наличие interval (в секундах)
-      if (!interval || typeof interval !== 'number' || interval <= 0) {
-        logger.warn(`Недостаточно данных для создания sensor_periodic расписания для сенсора ID=${id}`);
-        return res.status(400).json({
-          message: 'Для "sensor_periodic" необходимо указать положительный "interval" (в секундах).'
-        });
-      }
-
-      // volume здесь не нужен, поэтому не проверяем.
-
-    } else {
-      // Для НЕ-сенсоров логика остаётся прежней
       if (schedule_type === 'periodic') {
         // Старое поведение: нужен interval (в минутах) и volume
         if (!interval || !volume) {
@@ -72,17 +51,16 @@ const createSchedule = async (req, res) => {
       }
       // Для "interval" или "range" и т.д. — как было раньше,
       // если есть какая-то дополнительная проверка, оставьте её.
-    }
+    
 
-    // Создаём запись расписания в базе данных
-    const schedule = await Schedule.create({
-      device_id: id,
-      schedule_type,
-      interval,
-      time_ranges,
-      custom_times,
-      volume,
-    });
+      const schedule = await Schedule.create({
+        device_id: id,
+        schedule_type,
+        interval: schedule_type === 'periodic' || schedule_type === 'interval' ? interval : null, // Сохраняем interval только для нужных типов
+        time_ranges: schedule_type === 'range' ? time_ranges : null,
+        custom_times: schedule_type === 'custom_times' ? custom_times : null,
+        volume: schedule_type === 'periodic' || schedule_type === 'custom_times' ? volume : null,
+      });
 
     logger.info(`Создано новое расписание: ID=${schedule.id} для устройства ID=${id}`);
     res.status(201).json({ message: 'Расписание создано.', schedule });

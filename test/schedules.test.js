@@ -41,7 +41,6 @@ function getHeaders(apiKey = ADMIN_KEY) { // Используем ADMIN_KEY по
 describe('Schedules API', () => {
   let createdDeviceId;
   let createdScheduleId;
-  let sensorDeviceId; // Для тестов sensor_periodic
 
   // Создание устройств перед тестами
   before(async () => {
@@ -58,19 +57,6 @@ describe('Schedules API', () => {
     const res = await axios.post(`${API_URL}/devices`, deviceData, getHeaders());
     expect(res.status).to.equal(201);
     createdDeviceId = res.data.id;
-
-    // Сенсорное устройство для тестов sensor_periodic
-    const sensorData = {
-        type: 'sensor',
-        name: `Periodic Sensor Schedules ${Date.now()}`, // Уникальное имя
-        location: 'Test Location Sensor',
-        module: 'test_sensor_basic',
-        port: 9991,
-        interface_type: 'USB',
-    };
-    const resSensor = await axios.post(`${API_URL}/devices`, sensorData, getHeaders());
-    expect(resSensor.status).to.equal(201);
-    sensorDeviceId = resSensor.data.id;
   });
 
   // Удаление устройств после тестов
@@ -83,9 +69,6 @@ describe('Schedules API', () => {
             try { await axios.delete(`${API_URL}/devices/${createdDeviceId}/schedules/${createdScheduleId}`, getHeaders()); } catch(e) {}
         }
       await axios.delete(`${API_URL}/devices/${createdDeviceId}`, getHeaders());
-    }
-    if (sensorDeviceId) {
-      await axios.delete(`${API_URL}/devices/${sensorDeviceId}`, getHeaders());
     }
   });
 
@@ -285,75 +268,6 @@ describe('Schedules API', () => {
           await axios.delete(`${API_URL}/devices/${otherDeviceId}`, getHeaders());
       }
     });
-  });
-
-  // Тесты для типа sensor_periodic
-  describe('Schedules API - sensor_periodic type', () => {
-    let sensorScheduleId;
-
-    it('should create sensor_periodic schedule with valid interval', async () => {
-      const scheduleData = {
-        schedule_type: 'sensor_periodic',
-        interval: 10, // раз в 10 секунд
-      };
-
-      const response = await axios.post(
-        `${API_URL}/devices/${sensorDeviceId}/schedules`,
-        scheduleData,
-        getHeaders() // Используем getHeaders()
-      );
-
-      expect(response.status).to.equal(201);
-      expect(response.data).to.have.property('message', 'Расписание создано.');
-      expect(response.data.schedule).to.have.property('schedule_type', 'sensor_periodic');
-      expect(response.data.schedule).to.have.property('interval', 10);
-      sensorScheduleId = response.data.schedule.id; // Сохраняем для удаления
-    });
-
-    it('should fail to create sensor_periodic schedule without interval', async () => {
-      const scheduleData = {
-        schedule_type: 'sensor_periodic',
-      };
-
-      try {
-        await axios.post(
-          `${API_URL}/devices/${sensorDeviceId}/schedules`,
-          scheduleData,
-          getHeaders() // Используем getHeaders()
-        );
-        throw new Error('Request should have failed with 400');
-      } catch (error) {
-        expect(error.response.status).to.equal(400);
-        expect(error.response.data).to.have.property('message');
-        expect(error.response.data.message).to.match(/Для "sensor_periodic" необходимо указать положительный "interval"/i);
-      }
-    });
-
-    it('should fail to create non-sensor_periodic schedule for sensor device', async () => {
-        const scheduleData = {
-          schedule_type: 'periodic', // Неправильный тип для сенсора
-          interval: 60,
-          volume: 100
-        };
-        try {
-          await axios.post(
-            `${API_URL}/devices/${sensorDeviceId}/schedules`,
-            scheduleData,
-            getHeaders() // Используем getHeaders()
-          );
-          throw new Error('Request should have failed with 400');
-        } catch (error) {
-          expect(error.response.status).to.equal(400);
-          expect(error.response.data).to.have.property('message', 'Для сенсора допускается только тип расписания "sensor_periodic".');
-        }
-      });
-
-     // Очистка расписания для сенсора
-     after(async () => {
-         if(sensorScheduleId) {
-            try { await axios.delete(`${API_URL}/devices/${sensorDeviceId}/schedules/${sensorScheduleId}`, getHeaders()); } catch(e) {}
-         }
-     });
   });
 
 });

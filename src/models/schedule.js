@@ -20,7 +20,7 @@ const Schedule = sequelize.define('Schedule', {
   },
   // Добавляем новый тип sensor_periodic
   schedule_type: {
-    type: DataTypes.ENUM('interval', 'range', 'custom_times', 'periodic', 'sensor_periodic'),
+    type: DataTypes.ENUM('interval', 'range', 'custom_times', 'periodic'),
     allowNull: false,
   },
   // Для других типов устройств поле interval будем считать за минуты,

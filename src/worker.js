@@ -22,7 +22,7 @@ const startWorker = async () => {
         await startScheduler(); // Старый планировщик остается
 
         logger.info('[worker] Запрос на запуск движка сценариев (Scenarios).');
-        startScenarioEngine(); // <-- Запускаем новый движок
+        startScenarioEngine(); // <-- Убедимся, что вызов здесь
 
         logger.info('[worker] Запрос на запуск потребителя команд.');
         await startCommandConsumer();
