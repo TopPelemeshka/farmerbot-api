@@ -1,5 +1,6 @@
 {
-    "maxDataAgeMinutes": 60,
-    "globalStatusPollIntervalMinutes": 30,
-    "globalDataPollIntervalMinutes": 5
+  "maxDataAgeMinutes": 60,
+  "globalStatusPollIntervalMinutes": 30,
+  "globalDataPollIntervalMinutes": 5,
+  "engineIntervalMs": 10000
 }

@@ -13,6 +13,7 @@ const commandsConfig = require('./config/commands');
 const diskSpaceManager = require('./utils/diskSpaceManager');
 const { createNotification } = require('./services/notificationService');
 const configLoader = require('./utils/configLoader');
+const { DEFAULT_ENGINE_SETTINGS } = require('./utils/engineConfigManager');
 
 const API_KEY_EXPIRATION_DAYS = 360; // Дней до "устаревания" ключа
 
@@ -32,7 +33,7 @@ async function shouldPoll(device, pollType) {
   const now = Date.now();
   let intervalMinutes = null;
   let lastPollTimestamp = null;
-  const engineConfig = configLoader.loadConfig('engine'); // Загружаем актуальный конфиг
+  const engineConfig = configLoader.loadConfig('engine', DEFAULT_ENGINE_SETTINGS);
 
   if (pollType === 'status') {
     intervalMinutes = device.status_poll_interval_minutes ?? (engineConfig.globalStatusPollIntervalMinutes || 30);

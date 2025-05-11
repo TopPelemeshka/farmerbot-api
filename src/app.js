@@ -77,7 +77,7 @@ app.use(requestLogger);
 // Настройка Rate Limiter для API маршрутов
 const apiLimiter = rateLimit({
 	windowMs: 10 * 60 * 1000, // 10 минут
-	max: 500, // Максимум 500 запросов с одного IP за 10 минут
+	max: 500000, // Максимум 500000 запросов с одного IP за 10 минут
 	standardHeaders: true, // Включает заголовки `RateLimit-*`
 	legacyHeaders: false, // Отключает старые заголовки `X-RateLimit-*`
     message: 'Слишком много запросов, попробуйте позже.', // Сообщение при превышении лимита

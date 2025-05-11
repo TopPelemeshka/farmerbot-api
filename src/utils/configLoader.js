@@ -9,16 +9,19 @@ const configCache = {}; // Кэш для загруженных конфигов
  * Загружает JSON конфигурацию из файла.
  * @param {string} configName - Имя файла конфигурации без расширения (e.g., 'engine', 'storage').
  * @param {object} defaults - Объект со значениями по умолчанию.
+ * @param {boolean} forceReload - Принудительно перезагрузить из файла, игнорируя кэш.
  * @returns {object} Загруженная конфигурация (или дефолтная при ошибке).
  */
-function loadConfig(configName, defaults = {}) {
-  // Проверяем кэш
-  if (configCache[configName]) {
+function loadConfig(configName, defaults = {}, forceReload = false) { // Добавлен параметр forceReload
+  // Для 'engine' всегда перезагружаем, если не указано обратное (чтобы API изменения подхватывались)
+  const alwaysReload = configName === 'engine'; // <--- ИЗМЕНЕНИЕ
+
+  if (!forceReload && !alwaysReload && configCache[configName]) { // <--- ИЗМЕНЕНИЕ
     return configCache[configName];
   }
 
   const configFilePath = path.join(process.cwd(), 'configs', `${configName}.json`);
-  let loadedConfig = { ...defaults }; // Начинаем с дефолтных значений
+  let loadedConfig = { ...defaults };
 
   try {
     const configDir = path.dirname(configFilePath);
@@ -33,22 +36,34 @@ function loadConfig(configName, defaults = {}) {
     } else {
       const configJSON = fs.readFileSync(configFilePath, 'utf8');
       const parsedConfig = JSON.parse(configJSON);
-      loadedConfig = { ...defaults, ...parsedConfig }; // Перезаписываем дефолтные загруженными
+      loadedConfig = { ...defaults, ...parsedConfig };
 
-      // Перезаписываем файл, если структура изменилась
-      if (JSON.stringify(loadedConfig, null, 2) !== JSON.stringify(parsedConfig, null, 2)) {
+      // Перезаписываем файл, если структура изменилась (добавились новые дефолтные поля из defaults)
+      // или если загруженный конфиг не содержал всех дефолтных ключей
+      let changed = false;
+      for (const key in defaults) {
+        if (parsedConfig[key] === undefined) {
+          changed = true;
+          break;
+        }
+      }
+      if (changed || (Object.keys(loadedConfig).length > Object.keys(parsedConfig).length)) {
           fs.writeFileSync(configFilePath, JSON.stringify(loadedConfig, null, 2));
-          logger.info(`[ConfigLoader] Файл ${configName}.json обновлен.`);
+          logger.info(`[ConfigLoader] Файл ${configName}.json обновлен недостающими дефолтными значениями.`);
       }
     }
-    logger.info(`[ConfigLoader] Конфигурация "${configName}" загружена.`);
+    logger.info(`[ConfigLoader] Конфигурация "${configName}" загружена из файла.`);
   } catch (error) {
     logger.error(`[ConfigLoader] Ошибка загрузки конфигурации "${configName}" из ${configFilePath}: ${error.message}. Используются значения по умолчанию.`);
-    loadedConfig = { ...defaults }; // Возвращаем дефолтные при любой ошибке
+    loadedConfig = { ...defaults };
+    // Если файла не было и произошла ошибка при попытке его создать (маловероятно),
+    // то просто работаем с дефолтными значениями в памяти.
   }
 
-  configCache[configName] = loadedConfig; // Кэшируем результат
-  logger.debug(`[ConfigLoader] Возвращаемая конфигурация для "${configName}": ${JSON.stringify(loadedConfig)}`); // <-- Лог перед возвратом
+  if (!alwaysReload) { // <--- ИЗМЕНЕНИЕ
+    configCache[configName] = loadedConfig;
+  }
+  logger.debug(`[ConfigLoader] Возвращаемая конфигурация для "${configName}": ${JSON.stringify(loadedConfig)}`);
   return loadedConfig;
 }
 

@@ -176,6 +176,76 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
 
+  /api/settings/engine:
+    get:
+      summary: Получить настройки движка сценариев и глобального опроса
+      description: |
+        Возвращает текущие настройки движка, такие как максимальный возраст данных для триггеров
+        и глобальные интервалы опроса устройств.
+        **Доступно только для роли `admin`.**
+      security:
+        - ApiKeyAuth: []
+      tags:
+        - Настройки
+      responses:
+        '200':
+          description: Настройки успешно получены
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EngineSettings'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    put:
+      summary: Обновить настройки движка сценариев и глобального опроса
+      description: |
+        Обновляет настройки движка. Позволяет изменить `maxDataAgeMinutes`,
+        `globalStatusPollIntervalMinutes`, `globalDataPollIntervalMinutes`.
+        Изменение `engineIntervalMs` через API не поддерживается и требует перезапуска воркера.
+        Обновленные настройки сохраняются в файл `configs/engine.json` на сервере.
+        **Внимание:** Изменения глобальных интервалов опроса могут не сразу вступить в силу для уже запущенных таймеров планировщика без перезапуска воркера. Движок сценариев (`scenarioEngine`) и планировщик (`scheduler`) перечитывают конфигурацию при каждом своем цикле/проверке.
+
+        **Доступно только для роли `admin`.**
+      security:
+        - ApiKeyAuth: []
+      tags:
+        - Настройки
+      requestBody:
+        required: true
+        description: Объект с новыми настройками. Можно передавать только изменяемые поля.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EngineSettingsUpdate'
+            example:
+              maxDataAgeMinutes: 30
+              globalStatusPollIntervalMinutes: 15
+      responses:
+        '200':
+          description: Настройки успешно обновлены
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Настройки движка обновлены и сохранены."
+                  settings:
+                    $ref: '#/components/schemas/EngineSettings'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+          
   /api/storage:
     get:
       summary: Получить информацию о состоянии хранилища фотографий
@@ -6307,7 +6377,53 @@ components:
             message: "Внутренняя ошибка сервера."
 
   schemas:
-    
+
+    EngineSettings:
+      type: object
+      description: Настройки движка сценариев и глобального опроса устройств.
+      properties:
+        maxDataAgeMinutes:
+          type: integer
+          description: "Максимальный возраст данных устройства (в минутах), при котором триггер сценария еще считается валидным. Если данные старше, сценарий может перейти в состояние 'failed'. Значение 0 или отрицательное отключает проверку."
+          example: 60
+        globalStatusPollIntervalMinutes:
+          type: integer
+          description: "Глобальный интервал (в минутах) для автоматического опроса статуса (`getStatus`) всех активных устройств, для которых не задан индивидуальный интервал. Значение 0 или отрицательное отключает глобальный опрос статусов."
+          example: 30
+        globalDataPollIntervalMinutes:
+          type: integer
+          description: "Глобальный интервал (в минутах) для автоматического опроса данных (`getData`) активных сенсоров, для которых не задан индивидуальный интервал. Значение 0 или отрицательное отключает глобальный опрос данных."
+          example: 5
+        engineIntervalMs:
+          type: integer
+          description: "Частота (в миллисекундах), с которой движок сценариев проверяет условия и выполняет действия. Изменение этого параметра требует перезапуска воркера для вступления в силу."
+          example: 10000
+          readOnly: true # Указываем, что через API это поле только для чтения, меняется перезапуском
+      required:
+        - maxDataAgeMinutes
+        - globalStatusPollIntervalMinutes
+        - globalDataPollIntervalMinutes
+        - engineIntervalMs
+
+    EngineSettingsUpdate:
+      type: object
+      description: Параметры для обновления настроек движка. Можно передавать только изменяемые поля.
+      properties:
+        maxDataAgeMinutes:
+          type: integer
+          minimum: 0 # 0 для отключения проверки
+          description: "Новый максимальный возраст данных устройства (в минутах). 0 отключает проверку."
+        globalStatusPollIntervalMinutes:
+          type: integer
+          minimum: 0 # 0 для отключения
+          description: "Новый глобальный интервал опроса статуса (в минутах). 0 отключает."
+        globalDataPollIntervalMinutes:
+          type: integer
+          minimum: 0 # 0 для отключения
+          description: "Новый глобальный интервал опроса данных (в минутах). 0 отключает."
+        # engineIntervalMs не обновляется через API
+
+
     DataFieldDefinition:
       type: object
       description: Описание поля данных, возвращаемого устройством.

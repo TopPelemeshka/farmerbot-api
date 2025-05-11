@@ -6,12 +6,12 @@ const OperationHistory = require('../models/operationHistory');
 const { sendCommand } = require('../producers/sendCommand');
 const logger = require('../utils/logger');
 const configLoader = require('../utils/configLoader'); // Импортируем загрузчик конфигов
+const { DEFAULT_ENGINE_SETTINGS } = require('../utils/engineConfigManager');
 
 let engineIntervalId = null;
 let isCycleRunning = false;
-const engineConfigInitial = configLoader.loadConfig('engine');
-const ENGINE_INTERVAL_MS = engineConfigInitial.engineIntervalMs || 10000; // Добавим возможность настройки через engine.json
-
+const engineConfigInitial = configLoader.loadConfig('engine', DEFAULT_ENGINE_SETTINGS); // <--- Используем при инициализации
+const ENGINE_INTERVAL_MS = engineConfigInitial.engineIntervalMs || DEFAULT_ENGINE_SETTINGS.engineIntervalMs; // <-- Используем дефолт если нет в конфиге
 
 /**
  * Получает последнее значение указанного поля для устройства из истории операций.
@@ -99,9 +99,9 @@ const compareValues = (currentValue, operator, targetValue) => {
  * @returns {Promise<boolean>} - true, если условия выполнены.
  */
 const evaluateTriggers = async (scenario) => {
+  const engineConfig = configLoader.loadConfig('engine', DEFAULT_ENGINE_SETTINGS); // Передаем дефолты
   const conditions = scenario.trigger_conditions;
   const now = new Date();
-  const engineConfig = configLoader.loadConfig('engine'); // Загружаем актуальный конфиг здесь
   logger.debug(`[Engine][Trigger][START] Оценка триггеров для сценария ID=${scenario.id}`); // Добавлен START
 
   const evaluate = async (condition) => {
@@ -349,6 +349,7 @@ const executeActionSequence = async (scenario) => {
  * Основной цикл движка сценариев.
  */
 const runCycle = async () => {
+  const engineConfig = configLoader.loadConfig('engine', DEFAULT_ENGINE_SETTINGS);
   if (isCycleRunning) {
     logger.warn('[Engine][Cycle] Предыдущий цикл еще не завершен. Пропуск текущего запуска.');
     return;
