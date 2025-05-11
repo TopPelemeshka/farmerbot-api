@@ -6376,6 +6376,26 @@ components:
           example:
             message: "Внутренняя ошибка сервера."
 
+    ValidationError:
+      description: Ошибка валидации входных данных
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ValidationErrorResponse' # Ссылка на существующую схему тела ответа
+          examples:
+            default: # Пример ответа
+              summary: Пример ошибки валидации
+              value:
+                errors:
+                  - msg: "Поле 'name' не может быть пустым."
+                    param: "name"
+                    location: "body"
+                    value: ""
+                  - msg: "Значение 'age' должно быть положительным числом."
+                    param: "age"
+                    location: "body"
+                    value: -5
+                    
   schemas:
 
     EngineSettings:
