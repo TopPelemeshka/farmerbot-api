@@ -6,7 +6,8 @@
         "name": "custom_config",
         "type": "object",
         "description": "Пользовательская конфигурация",
-        "required": true,
+        "required": false,
+        "default": {}, 
         "comment": "Объект с произвольными параметрами для настройки подключения"
       },
       {

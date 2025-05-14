@@ -9,6 +9,7 @@ const interfacesConfig = require('../config/interfaces'); // Импортиру�
 const logger = require('../utils/logger'); // Импортируем логгер
 const { loadAllowedModules, allModulesMetadata } = require('../utils/loadModules');
 const { isTestMode } = require('../utils/testMode');
+const { validateInterfaceConfig } = require('../config/interfaces');
 
 /**
  * Получение всех устройств
@@ -178,98 +179,66 @@ const getDeviceDataFields = async (req, res, next) => {
 /**
  * Создание нового устройства
  */
-const createDevice = async (req, res) => {
+const createDevice = async (req, res, next) => {
   try {
-    // Проверка конфигурации интерфейса
-    const { interface_type, interface_config, type } = req.body;
+    // Тип и модуль теперь являются обязательными и проверяются валидатором в роуте
+    const { type, module, interface_type, interface_config: raw_interface_config, ...otherDeviceDataReq } = req.body;
     
-    // Установим значения по умолчанию, если они не указаны
-    if (!interface_type) {
-      req.body.interface_type = 'USB';
+    // --- НАЧАЛО ИЗМЕНЕНИЙ ---
+    let interface_config = raw_interface_config;
+
+    // Если interface_config не передан или null, устанавливаем его в пустой объект.
+    // Это важно, чтобы validateInterfaceConfig и модуль датчика получили объект.
+    if (interface_config === undefined || interface_config === null) {
+      interface_config = {};
     }
-    
-    if (!interface_config && req.body.interface_type !== 'USB') {
-      req.body.interface_config = {};
-    }
-    
-    // Определяем, находимся ли мы в тестовой среде
+
+    // Валидация interface_config.
+    // validateInterfaceConfig теперь не будет требовать custom_config для Other,
+    // если в Other.json required: false.
     const testMode = isTestMode();
-    logger.debug(`Создание устройства в ${testMode ? 'тестовой' : 'рабочей'} среде`);
-    
-    // Выполняем дополнительные проверки только для реальной (не тестовой) среды
-    if (!testMode && type === 'camera' && req.body.interface_config) {
-      // Проверка уникальности индекса камеры
-      const isUnique = await checkCameraIndexUniqueness(type, req.body.interface_config);
-      if (!isUnique) {
-        return res.status(400).json({ 
-          message: `Камера с индексом ${req.body.interface_config.deviceIndex} уже существует. Выберите другой индекс.`,
-          errors: [{
-            msg: `Камера с индексом ${req.body.interface_config.deviceIndex} уже существует.`,
-            param: 'interface_config.deviceIndex'
-          }]
-        });
-      }
-      
-      // Проверка поддержки разрешения
-      const resolutionValidation = await validateCameraResolution(req.body);
-      if (!resolutionValidation.isValid) {
-        return res.status(400).json({
-          message: resolutionValidation.message,
-          errors: [{
-            msg: resolutionValidation.message,
-            param: 'interface_config.resolution'
-          }]
-        });
-      }
+    let validationErrors = [];
+
+    if (!testMode) {
+        validationErrors = validateInterfaceConfig(interface_type, interface_config);
+    } else if (interface_type === 'RS485' && (!interface_config || !interface_config.device_address)) {
+        // Для тестов RS485 все еще требуем device_address
+        validationErrors.push('Для интерфейса RS485 обязательно указать адрес устройства в interface_config.device_address.');
     }
-    
+    // Для типа 'Other' в тестовом режиме специфической проверки здесь уже не нужно,
+    // так как custom_config теперь не обязателен. Модуль сам разберется.
 
-    // Валидация конфигурации интерфейса
-    let validationErrors = []; // Инициализируем пустой массив
-    if (req.body.interface_type && interfacesConfig.validateInterfaceConfig) { // Используем req.body.interface_type
-      if (!testMode) {
-        validationErrors = interfacesConfig.validateInterfaceConfig(
-          req.body.interface_type, // Используем req.body.interface_type
-          req.body.interface_config || {} // Используем req.body.interface_config
-        );
-      } else if (req.body.interface_type === 'RS485' && (!req.body.interface_config || !req.body.interface_config.device_address)) {
-         // В тестовом режиме для RS485 добавляем строку ошибки
-         validationErrors.push('Для интерфейса RS485 обязательно указать адрес устройства.');
-      }
-
-      // --- ПРОВЕРКА И ВОЗВРАТ ОШИБОК ---
-      if (validationErrors.length > 0) {
-        logger.warn(`Ошибка валидации конфигурации интерфейса ${req.body.interface_type}: ${validationErrors.join('; ')}`);
-        return res.status(400).json({
-          message: 'Ошибка валидации конфигурации интерфейса',
-          errors: validationErrors // Возвращаем массив СТРОК напрямую
-        });
-      }
+    if (validationErrors.length > 0) {
+      logger.warn(`[DeviceController] Ошибка валидации конфигурации интерфейса ${interface_type} при создании устройства ${req.body.name}: ${validationErrors.join('; ')}`);
+      return res.status(400).json({
+        message: 'Ошибка валидации конфигурации интерфейса',
+        errors: validationErrors
+      });
     }
+    // --- КОНЕЦ ИЗМЕНЕНИЙ ---
 
-    // Читаем новые поля из body
-    const { status_poll_interval_minutes, data_poll_interval_minutes, ...otherDeviceData } = req.body;
+    const { status_poll_interval_minutes, data_poll_interval_minutes } = req.body;
 
-    
-    // Создаем устройство, включая новые поля
     const device = await Device.create({
-      ...otherDeviceData,
-      status_poll_interval_minutes: status_poll_interval_minutes !== undefined ? status_poll_interval_minutes : null, // null по умолчанию
-      data_poll_interval_minutes: data_poll_interval_minutes !== undefined ? data_poll_interval_minutes : null, // null по умолчанию
+      type,
+      module, // Добавляем модуль
+      interface_type,
+      interface_config, // Используем обработанный interface_config
+      ...otherDeviceDataReq,
+      status_poll_interval_minutes: status_poll_interval_minutes !== undefined ? status_poll_interval_minutes : null,
+      data_poll_interval_minutes: data_poll_interval_minutes !== undefined ? data_poll_interval_minutes : null,
     });
 
-    logger.info(`Добавлено новое устройство: ID=${device.id}, Name=${device.name}, Interface=${device.interface_type}`);
+    logger.info(`[DeviceController] Добавлено новое устройство: ID=${device.id}, Name=${device.name}, Module=${device.module}, Interface=${device.interface_type}`);
     res.status(201).json(device);
   } catch (error) {
-    // Проверяем, является ли ошибка ошибкой Sequelize Validation
     if (error.name === 'SequelizeValidationError' && error.errors) {
        const validationMessages = error.errors.map(e => e.message);
-       logger.error(`Ошибка валидации Sequelize при создании устройства: ${validationMessages.join(', ')}`);
+       logger.error(`[DeviceController] Ошибка валидации Sequelize при создании устройства: ${validationMessages.join(', ')}`);
        return res.status(400).json({ message: 'Ошибка валидации данных', errors: validationMessages });
     }
-    // Логируем другие ошибки
-    logger.error(`Ошибка при создании устройства: ${error.message}`);
-    res.status(400).json({ message: error.message || 'Ошибка при создании устройства.' });
+    logger.error(`[DeviceController] Ошибка при создании устройства: ${error.message}`, error.stack);
+    next(error);
   }
 };
 

@@ -39,41 +39,63 @@ router.get('/', deviceController.getAllDevices);
 
 // Маршрут для создания нового устройства с валидацией
 router.post('/',
-  authorize(['admin', 'management']), // Только admin и management могут создавать устройства
+  authorize(['admin', 'management']),
   [
     body('type').isIn(['sensor', 'camera', 'lamp', 'irrigation', 'manipulator', 'ventilation', 'other'])
       .withMessage('Недопустимый тип устройства.'),
-    body('name').isString().notEmpty(),
-    body('location').isString().notEmpty(),
+    body('name').isString().notEmpty().withMessage('Имя устройства не может быть пустым.'), // Обновлено сообщение
+    body('location').isString().optional({ nullable: true, checkFalsy: true }), // Разрешаем пустую строку или null
     body('port').optional({ nullable: true }).isInt({ min: 0, max: 65535 })
       .withMessage('Порт должен быть числом от 0 до 65535.'),
-    body('interface_type').optional().isString()
-      .withMessage('Тип интерфейса должен быть строкой'),
-    body('interface_config').optional().isObject()
-      .withMessage('Конфигурация интерфейса должна быть объектом JSON.'),
-    body('performance').optional({ nullable: true }).isFloat({ gt: 0 })
-      .withMessage('Производительность должна быть положительным числом.'),
+    body('interface_type').isString().notEmpty() // Сделаем interface_type обязательным
+      .withMessage('Тип интерфейса обязателен и должен быть строкой.'),
+    
+    // --- НАЧАЛО ИЗМЕНЕНИЙ ВАЛИДАЦИИ INTERFACE_CONFIG ---
+    body('interface_config')
+      .optional({ nullable: true }) // Делаем сам interface_config опциональным
+      .isObject()
+      .withMessage('Конфигурация интерфейса должна быть объектом JSON, если передана.')
+      .custom((value, { req }) => {
+        // Если interface_config не передан или null, пропускаем кастомную валидацию
+        if (value === null || value === undefined) {
+          // Но если для выбранного interface_type есть обязательные поля, это будет ошибка
+          // (эта проверка перенесена в контроллер deviceController.createDevice)
+          return true;
+        }
+        // Для типа 'Other', проверяем, что custom_config является объектом, если он есть
+        if (req.body.interface_type === 'Other') {
+          if (value.custom_config !== undefined && (typeof value.custom_config !== 'object' || value.custom_config === null)) {
+            throw new Error('Для интерфейса "Other", поле "custom_config" внутри "interface_config" должно быть объектом.');
+          }
+        }
+        // Более детальная валидация полей внутри interface_config перенесена в контроллер
+        return true;
+      }),
+    // --- КОНЕЦ ИЗМЕНЕНИЙ ВАЛИДАЦИИ INTERFACE_CONFIG ---
+
+    body('performance').optional({ nullable: true }).isFloat({ min: 0 }) // Разрешим 0 для performance
+      .withMessage('Производительность должна быть числом >= 0.'),
     body('performance').custom((value, { req }) => {
       const deviceType = req.body.type;
       const typesRequiringPerformance = ['irrigation', 'lamp', 'ventilation'];
-      if (typesRequiringPerformance.includes(deviceType) && (value === undefined || value === null)) { // Проверяем undefined и null
-        throw new Error(`Поле "performance" обязательно для устройства типа "${deviceType}".`);
+      // Если значение null/undefined, и оно обязательно, то ошибка
+      if (typesRequiringPerformance.includes(deviceType) && (value === undefined || value === null || value === '')) {
+        throw new Error(`Поле "performance" обязательно и должно быть числом >= 0 для устройства типа "${deviceType}".`);
       }
       return true;
     }),
-    // Обновленный валидатор для 'module', использующий allModulesMetadata
     body('module').custom((value, { req }) => {
+      // ... (валидация модуля остается без изменений) ...
       const deviceType = req.body.type;
       if (!value) {
         throw new Error('Поле module обязательно для всех типов устройств.');
       }
-      if (deviceType !== 'other') { // Пропускаем проверку для типа 'other'
-        const typeMetadata = allModulesMetadata[deviceType]; // Получаем метаданные для типа
+      if (deviceType !== 'other') {
+        const typeMetadata = allModulesMetadata[deviceType];
         if (!typeMetadata) {
-           // Если тип не найден в метаданных (маловероятно, но возможно)
            throw new Error(`Тип устройства "${deviceType}" не поддерживается или для него нет модулей.`);
         }
-        const allowedModuleNames = Object.keys(typeMetadata); // Получаем список имен модулей
+        const allowedModuleNames = Object.keys(typeMetadata);
         if (allowedModuleNames.length === 0) {
              throw new Error(`Для типа устройства "${deviceType}" не найдено доступных модулей.`);
         }
@@ -83,9 +105,8 @@ router.post('/',
       }
       return true;
     }),
-        // --- ДОБАВЛЯЕМ ВАЛИДАТОРЫ ДЛЯ НОВЫХ ПОЛЕЙ ---
-        body('status_poll_interval_minutes').optional({ nullable: true }).isInt({ min: 1 }).withMessage('Интервал опроса статуса должен быть целым числом >= 1.'),
-        body('data_poll_interval_minutes').optional({ nullable: true }).isInt({ min: 1 }).withMessage('Интервал опроса данных должен быть целым числом >= 1.'),
+    body('status_poll_interval_minutes').optional({ nullable: true }).isInt({ min: 1 }).withMessage('Интервал опроса статуса должен быть целым числом >= 1.'),
+    body('data_poll_interval_minutes').optional({ nullable: true }).isInt({ min: 1 }).withMessage('Интервал опроса данных должен быть целым числом >= 1.'),
   ],
   handleValidationErrors,
   deviceController.createDevice
