@@ -76,9 +76,9 @@ sudo apt upgrade -y
     Это правило предоставляет общие права доступа к USB-устройствам. Для повышения безопасности вы можете указать конкретные `idVendor` и `idProduct` ваших устройств.
     ```bash
     sudo tee /etc/udev/rules.d/99-usb-permissions.rules > /dev/null <<EOF
-SUBSYSTEM=="usb", ATTRS{idVendor}=="*", ATTRS{idProduct}=="*", MODE="0666", GROUP="plugdev"
-SUBSYSTEM=="tty", ATTRS{idVendor}=="*", ATTRS{idProduct}=="*", MODE="0666", GROUP="plugdev"
-EOF
+    SUBSYSTEM=="usb", ATTRS{idVendor}=="*", ATTRS{idProduct}=="*", MODE="0666", GROUP="plugdev"
+    SUBSYSTEM=="tty", ATTRS{idVendor}=="*", ATTRS{idProduct}=="*", MODE="0666", GROUP="plugdev"
+    EOF
     ```
     *   `MODE="0666"` предоставляет права на чтение/запись всем пользователям для указанных устройств.
     *   `GROUP="plugdev"` добавляет устройство в группу `plugdev`.
